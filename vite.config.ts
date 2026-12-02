@@ -80,5 +80,8 @@ function devFiles(): Plugin {
 
 export default defineConfig({
   plugins: [devFiles()],
+  // The tileset is served from /assets. Keep the JS/CSS bundle on another path.
+  build: { assetsDir: 'bundle' },
   server: { port: 5173, strictPort: false },
+  preview: { host: '0.0.0.0', port: Number(process.env.PORT) || 4173 },
 });
