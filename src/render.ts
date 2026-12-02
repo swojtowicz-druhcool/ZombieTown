@@ -108,6 +108,31 @@ export function drawWorld(
     }
   }
 
+  // Cell lines sit on the ground. Joined barricades cross those lines; drawing the
+  // grid afterwards sliced a white seam through every segment that filled a gap.
+  if (opts.showGrid) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= map.cols; i++) {
+      const a = screen(i, 0);
+      const b = screen(i, map.rows);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    for (let i = 0; i <= map.rows; i++) {
+      const a = screen(0, i);
+      const b = screen(map.cols, i);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   const batch: Sorted[] = [];
   const now = performance.now();
 
@@ -192,29 +217,6 @@ export function drawWorld(
   }
 
   for (const fx of game.fx) drawBurst(ctx, fx, screen(fx.gx, fx.gy), now, zoom);
-
-  if (opts.showGrid) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= map.cols; i++) {
-      const a = screen(i, 0);
-      const b = screen(i, map.rows);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-    }
-    for (let i = 0; i <= map.rows; i++) {
-      const a = screen(0, i);
-      const b = screen(map.cols, i);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
 
   if (opts.hover && opts.hover.cx >= 0 && opts.hover.cy >= 0 && opts.hover.cx < map.cols && opts.hover.cy < map.rows) {
     ctx.save();

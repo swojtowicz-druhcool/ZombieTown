@@ -2,9 +2,9 @@ import { assetUrl, catalog, decalUrl, groundUrl, TERRAINS } from './catalog';
 import type { Game } from './game';
 import { input } from './game';
 import { screenToGrid, type View } from './iso';
-import { growMap, objectAt, paintCell, placementOk } from './mapdata';
+import { growMap, objectAt, paintCell, placementOk, wallSpriteName } from './mapdata';
 import type { DrawOpts, Ghost } from './render';
-import type { LayerId, ObjCat, TownMap, WallType } from './types';
+import type { LayerId, ObjCat, TownMap, Wall, WallType } from './types';
 
 const LAYERS: { id: LayerId; label: string }[] = [
   { id: 'ground', label: 'Ground' },
@@ -331,8 +331,19 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     else if (layer === 'decals' && piece) ghost = { kind: 'decal', name: piece, gx, gy, ok: true };
     else if (layer === 'barricades') {
       const useGate = wallType === 'sand' ? null : gate;
-      const name = useGate ? `${wallType}_gate_${useGate}` : `${wallType}_ew`;
-      ghost = { kind: 'wall', name, gx: cx, gy: cy, ok: objectAt(map, cx, cy) < 0 };
+      const preview: Wall = { gx: cx, gy: cy, type: wallType, gate: useGate };
+      const name = wallSpriteName(map, preview);
+      const already = map.walls.find((w) => w.gx === cx && w.gy === cy);
+      const samePiece =
+        already &&
+        already.type === wallType &&
+        already.gate === useGate &&
+        wallSpriteName(map, already) === name;
+      // A second sprite on top of the real segment (the old preview was always
+      // the straight piece) read as a cut through the wall under the cursor.
+      if (!samePiece && catalog.walls[name]) {
+        ghost = { kind: 'wall', name, gx: cx, gy: cy, ok: objectAt(map, cx, cy) < 0 };
+      }
     } else if (layer !== 'ground' && piece) {
       const cat = layer as ObjCat;
       ghost = { kind: 'object', cat, name: piece, gx: cx, gy: cy, ok: placementOk(map, cat, piece, cx, cy) };
