@@ -108,17 +108,6 @@ export function drawWorld(
     }
   }
 
-  if (!opts.hidden.has('decals')) {
-    for (const d of map.decals) {
-      const def = catalog.decals[d.name];
-      const img = def ? image(assetUrl('decals', def.file)) : null;
-      if (!def || !img) continue;
-      const p = screen(d.gx, d.gy);
-      if (cull(p.x - def.anchor[0] * zoom, p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view)) continue;
-      drawSprite(ctx, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
-    }
-  }
-
   const batch: Sorted[] = [];
   const now = performance.now();
 
@@ -127,7 +116,8 @@ export function drawWorld(
     const def = cat === 'barricades' ? catalog.walls[name] : catalog.objects[cat as 'buildings']?.[name];
     if (!def) return;
     const fp = def.footprint ?? [1, 1];
-    const depth = gx + gy + fp[0] + fp[1];
+    // Centre of the footprint, same order as the reference renderer.
+    const depth = gx + gy + (fp[0] + fp[1]) / 2;
     batch.push({
       depth,
       draw: (c) => {
@@ -144,6 +134,23 @@ export function drawWorld(
       },
     });
   };
+
+  if (!opts.hidden.has('decals')) {
+    for (const d of map.decals) {
+      const def = catalog.decals[d.name];
+      if (!def) continue;
+      batch.push({
+        depth: d.gx + d.gy,
+        draw: (c) => {
+          const img = image(assetUrl('decals', def.file));
+          if (!img) return;
+          const p = screen(d.gx, d.gy);
+          if (cull(p.x - def.anchor[0] * zoom, p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view)) return;
+          drawSprite(c, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+        },
+      });
+    }
+  }
 
   for (const o of map.objects) pushObject(o.cat, o.name, o.gx, o.gy, o.cat);
   if (!opts.hidden.has('barricades')) {
