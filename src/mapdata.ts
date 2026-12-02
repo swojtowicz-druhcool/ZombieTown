@@ -68,6 +68,9 @@ export function wallKey(gx: number, gy: number): string {
 
 export function wallSpriteName(map: TownMap, w: Wall): string {
   if (w.gate) return `${w.type}_gate_${w.gate}`;
+  // The sand join pieces are a wider drawing than one stack. Filling the cell
+  // between two posts swapped the middle for that larger sprite.
+  if (w.type === 'sand') return 'sand_post';
   const occupied = new Set(map.walls.map((o) => wallKey(o.gx, o.gy)));
   const dirs: [string, number, number][] = [
     ['n', 0, -1],
