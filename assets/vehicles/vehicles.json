@@ -1,0 +1,108 @@
+{
+ "@128": {
+  "car_wreck": {
+   "file": "@128/car_wreck.png",
+   "size": [
+    214,
+    140
+   ],
+   "anchor": [
+    107,
+    121
+   ],
+   "footprint": [
+    2,
+    1
+   ]
+  },
+  "car_burnt": {
+   "file": "@128/car_burnt.png",
+   "size": [
+    228,
+    132
+   ],
+   "anchor": [
+    114,
+    113
+   ],
+   "footprint": [
+    2,
+    1
+   ],
+   "fx_points": {
+    "smoke": [
+     5.0,
+     -35.0
+    ]
+   }
+  },
+  "car_flipped": {
+   "file": "@128/car_flipped.png",
+   "size": [
+    228,
+    147
+   ],
+   "anchor": [
+    114,
+    128
+   ],
+   "footprint": [
+    2,
+    1
+   ]
+  }
+ },
+ "@256": {
+  "car_wreck": {
+   "file": "@256/car_wreck.png",
+   "size": [
+    424,
+    278
+   ],
+   "anchor": [
+    212,
+    242
+   ],
+   "footprint": [
+    2,
+    1
+   ]
+  },
+  "car_burnt": {
+   "file": "@256/car_burnt.png",
+   "size": [
+    454,
+    263
+   ],
+   "anchor": [
+    227,
+    227
+   ],
+   "footprint": [
+    2,
+    1
+   ],
+   "fx_points": {
+    "smoke": [
+     10.0,
+     -70.0
+    ]
+   }
+  },
+  "car_flipped": {
+   "file": "@256/car_flipped.png",
+   "size": [
+    452,
+    291
+   ],
+   "anchor": [
+    226,
+    255
+   ],
+   "footprint": [
+    2,
+    1
+   ]
+  }
+ }
+}

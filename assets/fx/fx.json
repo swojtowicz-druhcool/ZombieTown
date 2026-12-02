@@ -1,0 +1,248 @@
+{
+ "@128": {
+  "fire": {
+   "frames": 10,
+   "frame_size": [
+    64,
+    80
+   ],
+   "fps": 12,
+   "loop": true,
+   "anchor": [
+    32.0,
+    75.0
+   ],
+   "file": "@128/fire_strip.png",
+   "frame_files": "@128/frames/fire_NN.png"
+  },
+  "smoke": {
+   "frames": 12,
+   "frame_size": [
+    80,
+    128
+   ],
+   "fps": 10,
+   "loop": true,
+   "anchor": [
+    32.0,
+    124.0
+   ],
+   "file": "@128/smoke_strip.png",
+   "frame_files": "@128/frames/smoke_NN.png"
+  },
+  "dust": {
+   "frames": 9,
+   "frame_size": [
+    160,
+    112
+   ],
+   "fps": 14,
+   "loop": false,
+   "anchor": [
+    80.0,
+    88.0
+   ],
+   "file": "@128/dust_strip.png",
+   "frame_files": "@128/frames/dust_NN.png"
+  },
+  "sparks": {
+   "frames": 8,
+   "frame_size": [
+    80,
+    80
+   ],
+   "fps": 16,
+   "loop": false,
+   "anchor": [
+    40.0,
+    45.0
+   ],
+   "file": "@128/sparks_strip.png",
+   "frame_files": "@128/frames/sparks_NN.png"
+  },
+  "muzzle_flash": {
+   "frames": 8,
+   "frame_size": [
+    88,
+    56
+   ],
+   "fps": 24,
+   "loop": false,
+   "anchor": [
+    9.0,
+    28.0
+   ],
+   "blend": "normal",
+   "set": "vfx",
+   "glow": {
+    "file": "@128/muzzle_flash_glow_strip.png",
+    "frame_files": "@128/frames/muzzle_flash_glow_NN.png",
+    "blend": "add"
+   },
+   "file": "@128/muzzle_flash_strip.png",
+   "frame_files": "@128/frames/muzzle_flash_NN.png"
+  },
+  "hit_flash": {
+   "frames": 8,
+   "frame_size": [
+    80,
+    80
+   ],
+   "fps": 20,
+   "loop": false,
+   "anchor": [
+    40.0,
+    40.0
+   ],
+   "blend": "normal",
+   "set": "vfx",
+   "file": "@128/hit_flash_strip.png",
+   "frame_files": "@128/frames/hit_flash_NN.png"
+  },
+  "toxic_puddle": {
+   "frames": 12,
+   "frame_size": [
+    128,
+    72
+   ],
+   "fps": 10,
+   "loop": true,
+   "anchor": [
+    64.0,
+    38.0
+   ],
+   "blend": "normal",
+   "set": "vfx",
+   "glow": {
+    "file": "@128/toxic_puddle_glow_strip.png",
+    "frame_files": "@128/frames/toxic_puddle_glow_NN.png",
+    "blend": "add"
+   },
+   "file": "@128/toxic_puddle_strip.png",
+   "frame_files": "@128/frames/toxic_puddle_NN.png"
+  }
+ },
+ "@256": {
+  "fire": {
+   "frames": 10,
+   "frame_size": [
+    128,
+    160
+   ],
+   "fps": 12,
+   "loop": true,
+   "anchor": [
+    64.0,
+    150.0
+   ],
+   "file": "@256/fire_strip.png",
+   "frame_files": "@256/frames/fire_NN.png"
+  },
+  "smoke": {
+   "frames": 12,
+   "frame_size": [
+    160,
+    256
+   ],
+   "fps": 10,
+   "loop": true,
+   "anchor": [
+    64.0,
+    248.0
+   ],
+   "file": "@256/smoke_strip.png",
+   "frame_files": "@256/frames/smoke_NN.png"
+  },
+  "dust": {
+   "frames": 9,
+   "frame_size": [
+    320,
+    224
+   ],
+   "fps": 14,
+   "loop": false,
+   "anchor": [
+    160.0,
+    176.0
+   ],
+   "file": "@256/dust_strip.png",
+   "frame_files": "@256/frames/dust_NN.png"
+  },
+  "sparks": {
+   "frames": 8,
+   "frame_size": [
+    160,
+    160
+   ],
+   "fps": 16,
+   "loop": false,
+   "anchor": [
+    80.0,
+    90.0
+   ],
+   "file": "@256/sparks_strip.png",
+   "frame_files": "@256/frames/sparks_NN.png"
+  },
+  "muzzle_flash": {
+   "frames": 8,
+   "frame_size": [
+    176,
+    112
+   ],
+   "fps": 24,
+   "loop": false,
+   "anchor": [
+    18.0,
+    56.0
+   ],
+   "blend": "normal",
+   "set": "vfx",
+   "glow": {
+    "file": "@256/muzzle_flash_glow_strip.png",
+    "frame_files": "@256/frames/muzzle_flash_glow_NN.png",
+    "blend": "add"
+   },
+   "file": "@256/muzzle_flash_strip.png",
+   "frame_files": "@256/frames/muzzle_flash_NN.png"
+  },
+  "hit_flash": {
+   "frames": 8,
+   "frame_size": [
+    160,
+    160
+   ],
+   "fps": 20,
+   "loop": false,
+   "anchor": [
+    80.0,
+    80.0
+   ],
+   "blend": "normal",
+   "set": "vfx",
+   "file": "@256/hit_flash_strip.png",
+   "frame_files": "@256/frames/hit_flash_NN.png"
+  },
+  "toxic_puddle": {
+   "frames": 12,
+   "frame_size": [
+    256,
+    144
+   ],
+   "fps": 10,
+   "loop": true,
+   "anchor": [
+    128.0,
+    76.0
+   ],
+   "blend": "normal",
+   "set": "vfx",
+   "glow": {
+    "file": "@256/toxic_puddle_glow_strip.png",
+    "frame_files": "@256/frames/toxic_puddle_glow_NN.png",
+    "blend": "add"
+   },
+   "file": "@256/toxic_puddle_strip.png",
+   "frame_files": "@256/frames/toxic_puddle_NN.png"
+  }
+ }
+}

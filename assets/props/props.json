@@ -1,0 +1,296 @@
+{
+ "@128": {
+  "jersey": {
+   "file": "@128/jersey.png",
+   "size": [
+    130,
+    104
+   ],
+   "anchor": [
+    65,
+    85
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  "crate_closed": {
+   "file": "@128/crate_closed.png",
+   "size": [
+    130,
+    110
+   ],
+   "anchor": [
+    65,
+    91
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "group": "loot_crate",
+   "state": "closed"
+  },
+  "crate_open": {
+   "file": "@128/crate_open.png",
+   "size": [
+    134,
+    120
+   ],
+   "anchor": [
+    67,
+    101
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "group": "loot_crate",
+   "state": "open"
+  },
+  "drum_fire": {
+   "file": "@128/drum_fire.png",
+   "size": [
+    78,
+    123
+   ],
+   "anchor": [
+    39,
+    104
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "fx_points": {
+    "fire": [
+     0.0,
+     -75.0
+    ]
+   }
+  },
+  "barrels": {
+   "file": "@128/barrels.png",
+   "size": [
+    116,
+    109
+   ],
+   "anchor": [
+    58,
+    90
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  "rubble": {
+   "file": "@128/rubble.png",
+   "size": [
+    94,
+    105
+   ],
+   "anchor": [
+    47,
+    86
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  "tyres": {
+   "file": "@128/tyres.png",
+   "size": [
+    60,
+    87
+   ],
+   "anchor": [
+    30,
+    68
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  "dumpster": {
+   "file": "@128/dumpster.png",
+   "size": [
+    118,
+    126
+   ],
+   "anchor": [
+    59,
+    107
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  "lamp_bent": {
+   "file": "@128/lamp_bent.png",
+   "size": [
+    76,
+    154
+   ],
+   "anchor": [
+    38,
+    135
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  }
+ },
+ "@256": {
+  "jersey": {
+   "file": "@256/jersey.png",
+   "size": [
+    258,
+    205
+   ],
+   "anchor": [
+    129,
+    169
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  "crate_closed": {
+   "file": "@256/crate_closed.png",
+   "size": [
+    254,
+    217
+   ],
+   "anchor": [
+    127,
+    181
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "group": "loot_crate",
+   "state": "closed"
+  },
+  "crate_open": {
+   "file": "@256/crate_open.png",
+   "size": [
+    262,
+    238
+   ],
+   "anchor": [
+    131,
+    202
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "group": "loot_crate",
+   "state": "open"
+  },
+  "drum_fire": {
+   "file": "@256/drum_fire.png",
+   "size": [
+    150,
+    243
+   ],
+   "anchor": [
+    75,
+    207
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "fx_points": {
+    "fire": [
+     0.0,
+     -150.0
+    ]
+   }
+  },
+  "barrels": {
+   "file": "@256/barrels.png",
+   "size": [
+    228,
+    215
+   ],
+   "anchor": [
+    114,
+    179
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  "rubble": {
+   "file": "@256/rubble.png",
+   "size": [
+    190,
+    208
+   ],
+   "anchor": [
+    95,
+    172
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  "tyres": {
+   "file": "@256/tyres.png",
+   "size": [
+    114,
+    172
+   ],
+   "anchor": [
+    57,
+    136
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  "dumpster": {
+   "file": "@256/dumpster.png",
+   "size": [
+    236,
+    249
+   ],
+   "anchor": [
+    118,
+    213
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  },
+  "lamp_bent": {
+   "file": "@256/lamp_bent.png",
+   "size": [
+    150,
+    305
+   ],
+   "anchor": [
+    75,
+    269
+   ],
+   "footprint": [
+    1,
+    1
+   ]
+  }
+ }
+}

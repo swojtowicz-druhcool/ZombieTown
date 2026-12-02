@@ -1,0 +1,3781 @@
+{
+ "note": "Wang corner autotile. corners: terrain at the tile corners n,e,s,w = grid points (x,y),(x+1,y),(x+1,y+1),(x,y+1) of cell (x,y). Tile name at_<base>_<over>_<corners that are over>.",
+ "pairs": [
+  [
+   "grass",
+   "dirt"
+  ],
+  [
+   "grass",
+   "rubble"
+  ],
+  [
+   "grass",
+   "sidewalk"
+  ],
+  [
+   "sidewalk",
+   "asphalt"
+  ],
+  [
+   "grass",
+   "asphalt"
+  ],
+  [
+   "dirt",
+   "rubble"
+  ],
+  [
+   "grass",
+   "lot"
+  ]
+ ],
+ "@128": {
+  "asphalt": {
+   "file": "@128/asphalt.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 0,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "sidewalk": {
+   "file": "@128/sidewalk.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 1,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "grass": {
+   "file": "@128/grass.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 2,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "dirt": {
+   "file": "@128/dirt.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 3,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "rubble": {
+   "file": "@128/rubble.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 4,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "lot": {
+   "file": "@128/lot.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 5,
+   "corners": {
+    "n": "lot",
+    "e": "lot",
+    "s": "lot",
+    "w": "lot"
+   }
+  },
+  "at_grass_dirt_n": {
+   "file": "@128/at_grass_dirt_n.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 6,
+   "corners": {
+    "n": "dirt",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_e": {
+   "file": "@128/at_grass_dirt_e.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 7,
+   "corners": {
+    "n": "grass",
+    "e": "dirt",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_ne": {
+   "file": "@128/at_grass_dirt_ne.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 8,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_s": {
+   "file": "@128/at_grass_dirt_s.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 9,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "dirt",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_ns": {
+   "file": "@128/at_grass_dirt_ns.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 10,
+   "corners": {
+    "n": "dirt",
+    "e": "grass",
+    "s": "dirt",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_es": {
+   "file": "@128/at_grass_dirt_es.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 11,
+   "corners": {
+    "n": "grass",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_nes": {
+   "file": "@128/at_grass_dirt_nes.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 12,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_w": {
+   "file": "@128/at_grass_dirt_w.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 13,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_nw": {
+   "file": "@128/at_grass_dirt_nw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 14,
+   "corners": {
+    "n": "dirt",
+    "e": "grass",
+    "s": "grass",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_ew": {
+   "file": "@128/at_grass_dirt_ew.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 15,
+   "corners": {
+    "n": "grass",
+    "e": "dirt",
+    "s": "grass",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_new": {
+   "file": "@128/at_grass_dirt_new.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 16,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "grass",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_sw": {
+   "file": "@128/at_grass_dirt_sw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 17,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_nsw": {
+   "file": "@128/at_grass_dirt_nsw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 18,
+   "corners": {
+    "n": "dirt",
+    "e": "grass",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_esw": {
+   "file": "@128/at_grass_dirt_esw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 19,
+   "corners": {
+    "n": "grass",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_grass_rubble_n": {
+   "file": "@128/at_grass_rubble_n.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 20,
+   "corners": {
+    "n": "rubble",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_e": {
+   "file": "@128/at_grass_rubble_e.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 21,
+   "corners": {
+    "n": "grass",
+    "e": "rubble",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_ne": {
+   "file": "@128/at_grass_rubble_ne.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 22,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_s": {
+   "file": "@128/at_grass_rubble_s.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 23,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "rubble",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_ns": {
+   "file": "@128/at_grass_rubble_ns.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 24,
+   "corners": {
+    "n": "rubble",
+    "e": "grass",
+    "s": "rubble",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_es": {
+   "file": "@128/at_grass_rubble_es.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 25,
+   "corners": {
+    "n": "grass",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_nes": {
+   "file": "@128/at_grass_rubble_nes.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 26,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_w": {
+   "file": "@128/at_grass_rubble_w.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 27,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_nw": {
+   "file": "@128/at_grass_rubble_nw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 28,
+   "corners": {
+    "n": "rubble",
+    "e": "grass",
+    "s": "grass",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_ew": {
+   "file": "@128/at_grass_rubble_ew.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 29,
+   "corners": {
+    "n": "grass",
+    "e": "rubble",
+    "s": "grass",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_new": {
+   "file": "@128/at_grass_rubble_new.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 30,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "grass",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_sw": {
+   "file": "@128/at_grass_rubble_sw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 31,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_nsw": {
+   "file": "@128/at_grass_rubble_nsw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 32,
+   "corners": {
+    "n": "rubble",
+    "e": "grass",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_esw": {
+   "file": "@128/at_grass_rubble_esw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 33,
+   "corners": {
+    "n": "grass",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_grass_sidewalk_n": {
+   "file": "@128/at_grass_sidewalk_n.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 34,
+   "corners": {
+    "n": "sidewalk",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_e": {
+   "file": "@128/at_grass_sidewalk_e.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 35,
+   "corners": {
+    "n": "grass",
+    "e": "sidewalk",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_ne": {
+   "file": "@128/at_grass_sidewalk_ne.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 36,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_s": {
+   "file": "@128/at_grass_sidewalk_s.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 37,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "sidewalk",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_ns": {
+   "file": "@128/at_grass_sidewalk_ns.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 38,
+   "corners": {
+    "n": "sidewalk",
+    "e": "grass",
+    "s": "sidewalk",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_es": {
+   "file": "@128/at_grass_sidewalk_es.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 39,
+   "corners": {
+    "n": "grass",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_nes": {
+   "file": "@128/at_grass_sidewalk_nes.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 40,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_w": {
+   "file": "@128/at_grass_sidewalk_w.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 41,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_nw": {
+   "file": "@128/at_grass_sidewalk_nw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 42,
+   "corners": {
+    "n": "sidewalk",
+    "e": "grass",
+    "s": "grass",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_ew": {
+   "file": "@128/at_grass_sidewalk_ew.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 43,
+   "corners": {
+    "n": "grass",
+    "e": "sidewalk",
+    "s": "grass",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_new": {
+   "file": "@128/at_grass_sidewalk_new.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 44,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "grass",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_sw": {
+   "file": "@128/at_grass_sidewalk_sw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 45,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_nsw": {
+   "file": "@128/at_grass_sidewalk_nsw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 46,
+   "corners": {
+    "n": "sidewalk",
+    "e": "grass",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_esw": {
+   "file": "@128/at_grass_sidewalk_esw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 47,
+   "corners": {
+    "n": "grass",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_n": {
+   "file": "@128/at_sidewalk_asphalt_n.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 48,
+   "corners": {
+    "n": "asphalt",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_e": {
+   "file": "@128/at_sidewalk_asphalt_e.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 49,
+   "corners": {
+    "n": "sidewalk",
+    "e": "asphalt",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_ne": {
+   "file": "@128/at_sidewalk_asphalt_ne.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 50,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_s": {
+   "file": "@128/at_sidewalk_asphalt_s.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 51,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "asphalt",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_ns": {
+   "file": "@128/at_sidewalk_asphalt_ns.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 52,
+   "corners": {
+    "n": "asphalt",
+    "e": "sidewalk",
+    "s": "asphalt",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_es": {
+   "file": "@128/at_sidewalk_asphalt_es.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 53,
+   "corners": {
+    "n": "sidewalk",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_nes": {
+   "file": "@128/at_sidewalk_asphalt_nes.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 54,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_w": {
+   "file": "@128/at_sidewalk_asphalt_w.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 55,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_nw": {
+   "file": "@128/at_sidewalk_asphalt_nw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 56,
+   "corners": {
+    "n": "asphalt",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_ew": {
+   "file": "@128/at_sidewalk_asphalt_ew.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 57,
+   "corners": {
+    "n": "sidewalk",
+    "e": "asphalt",
+    "s": "sidewalk",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_new": {
+   "file": "@128/at_sidewalk_asphalt_new.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 58,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "sidewalk",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_sw": {
+   "file": "@128/at_sidewalk_asphalt_sw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 59,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_nsw": {
+   "file": "@128/at_sidewalk_asphalt_nsw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 60,
+   "corners": {
+    "n": "asphalt",
+    "e": "sidewalk",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_esw": {
+   "file": "@128/at_sidewalk_asphalt_esw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 61,
+   "corners": {
+    "n": "sidewalk",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_n": {
+   "file": "@128/at_grass_asphalt_n.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 62,
+   "corners": {
+    "n": "asphalt",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_e": {
+   "file": "@128/at_grass_asphalt_e.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 63,
+   "corners": {
+    "n": "grass",
+    "e": "asphalt",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_ne": {
+   "file": "@128/at_grass_asphalt_ne.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 64,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_s": {
+   "file": "@128/at_grass_asphalt_s.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 65,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "asphalt",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_ns": {
+   "file": "@128/at_grass_asphalt_ns.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 66,
+   "corners": {
+    "n": "asphalt",
+    "e": "grass",
+    "s": "asphalt",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_es": {
+   "file": "@128/at_grass_asphalt_es.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 67,
+   "corners": {
+    "n": "grass",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_nes": {
+   "file": "@128/at_grass_asphalt_nes.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 68,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_w": {
+   "file": "@128/at_grass_asphalt_w.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 69,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_nw": {
+   "file": "@128/at_grass_asphalt_nw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 70,
+   "corners": {
+    "n": "asphalt",
+    "e": "grass",
+    "s": "grass",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_ew": {
+   "file": "@128/at_grass_asphalt_ew.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 71,
+   "corners": {
+    "n": "grass",
+    "e": "asphalt",
+    "s": "grass",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_new": {
+   "file": "@128/at_grass_asphalt_new.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 72,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "grass",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_sw": {
+   "file": "@128/at_grass_asphalt_sw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 73,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_nsw": {
+   "file": "@128/at_grass_asphalt_nsw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 74,
+   "corners": {
+    "n": "asphalt",
+    "e": "grass",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_esw": {
+   "file": "@128/at_grass_asphalt_esw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 75,
+   "corners": {
+    "n": "grass",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_dirt_rubble_n": {
+   "file": "@128/at_dirt_rubble_n.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 76,
+   "corners": {
+    "n": "rubble",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_e": {
+   "file": "@128/at_dirt_rubble_e.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 77,
+   "corners": {
+    "n": "dirt",
+    "e": "rubble",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_ne": {
+   "file": "@128/at_dirt_rubble_ne.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 78,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_s": {
+   "file": "@128/at_dirt_rubble_s.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 79,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "rubble",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_ns": {
+   "file": "@128/at_dirt_rubble_ns.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 80,
+   "corners": {
+    "n": "rubble",
+    "e": "dirt",
+    "s": "rubble",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_es": {
+   "file": "@128/at_dirt_rubble_es.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 81,
+   "corners": {
+    "n": "dirt",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_nes": {
+   "file": "@128/at_dirt_rubble_nes.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 82,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_w": {
+   "file": "@128/at_dirt_rubble_w.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 83,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_nw": {
+   "file": "@128/at_dirt_rubble_nw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 84,
+   "corners": {
+    "n": "rubble",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_ew": {
+   "file": "@128/at_dirt_rubble_ew.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 85,
+   "corners": {
+    "n": "dirt",
+    "e": "rubble",
+    "s": "dirt",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_new": {
+   "file": "@128/at_dirt_rubble_new.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 86,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "dirt",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_sw": {
+   "file": "@128/at_dirt_rubble_sw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 87,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_nsw": {
+   "file": "@128/at_dirt_rubble_nsw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 88,
+   "corners": {
+    "n": "rubble",
+    "e": "dirt",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_esw": {
+   "file": "@128/at_dirt_rubble_esw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 89,
+   "corners": {
+    "n": "dirt",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_grass_lot_n": {
+   "file": "@128/at_grass_lot_n.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 90,
+   "corners": {
+    "n": "lot",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_e": {
+   "file": "@128/at_grass_lot_e.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 91,
+   "corners": {
+    "n": "grass",
+    "e": "lot",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_ne": {
+   "file": "@128/at_grass_lot_ne.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 92,
+   "corners": {
+    "n": "lot",
+    "e": "lot",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_s": {
+   "file": "@128/at_grass_lot_s.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 93,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "lot",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_ns": {
+   "file": "@128/at_grass_lot_ns.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 94,
+   "corners": {
+    "n": "lot",
+    "e": "grass",
+    "s": "lot",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_es": {
+   "file": "@128/at_grass_lot_es.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 95,
+   "corners": {
+    "n": "grass",
+    "e": "lot",
+    "s": "lot",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_nes": {
+   "file": "@128/at_grass_lot_nes.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 96,
+   "corners": {
+    "n": "lot",
+    "e": "lot",
+    "s": "lot",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_w": {
+   "file": "@128/at_grass_lot_w.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 97,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_nw": {
+   "file": "@128/at_grass_lot_nw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 98,
+   "corners": {
+    "n": "lot",
+    "e": "grass",
+    "s": "grass",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_ew": {
+   "file": "@128/at_grass_lot_ew.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 99,
+   "corners": {
+    "n": "grass",
+    "e": "lot",
+    "s": "grass",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_new": {
+   "file": "@128/at_grass_lot_new.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 100,
+   "corners": {
+    "n": "lot",
+    "e": "lot",
+    "s": "grass",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_sw": {
+   "file": "@128/at_grass_lot_sw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 101,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "lot",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_nsw": {
+   "file": "@128/at_grass_lot_nsw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 102,
+   "corners": {
+    "n": "lot",
+    "e": "grass",
+    "s": "lot",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_esw": {
+   "file": "@128/at_grass_lot_esw.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64,
+    64
+   ],
+   "sheet_index": 103,
+   "corners": {
+    "n": "grass",
+    "e": "lot",
+    "s": "lot",
+    "w": "lot"
+   }
+  }
+ },
+ "@256": {
+  "asphalt": {
+   "file": "@256/asphalt.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 0,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "sidewalk": {
+   "file": "@256/sidewalk.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 1,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "grass": {
+   "file": "@256/grass.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 2,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "dirt": {
+   "file": "@256/dirt.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 3,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "rubble": {
+   "file": "@256/rubble.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 4,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "lot": {
+   "file": "@256/lot.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 5,
+   "corners": {
+    "n": "lot",
+    "e": "lot",
+    "s": "lot",
+    "w": "lot"
+   }
+  },
+  "at_grass_dirt_n": {
+   "file": "@256/at_grass_dirt_n.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 6,
+   "corners": {
+    "n": "dirt",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_e": {
+   "file": "@256/at_grass_dirt_e.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 7,
+   "corners": {
+    "n": "grass",
+    "e": "dirt",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_ne": {
+   "file": "@256/at_grass_dirt_ne.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 8,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_s": {
+   "file": "@256/at_grass_dirt_s.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 9,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "dirt",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_ns": {
+   "file": "@256/at_grass_dirt_ns.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 10,
+   "corners": {
+    "n": "dirt",
+    "e": "grass",
+    "s": "dirt",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_es": {
+   "file": "@256/at_grass_dirt_es.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 11,
+   "corners": {
+    "n": "grass",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_nes": {
+   "file": "@256/at_grass_dirt_nes.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 12,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "grass"
+   }
+  },
+  "at_grass_dirt_w": {
+   "file": "@256/at_grass_dirt_w.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 13,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_nw": {
+   "file": "@256/at_grass_dirt_nw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 14,
+   "corners": {
+    "n": "dirt",
+    "e": "grass",
+    "s": "grass",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_ew": {
+   "file": "@256/at_grass_dirt_ew.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 15,
+   "corners": {
+    "n": "grass",
+    "e": "dirt",
+    "s": "grass",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_new": {
+   "file": "@256/at_grass_dirt_new.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 16,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "grass",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_sw": {
+   "file": "@256/at_grass_dirt_sw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 17,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_nsw": {
+   "file": "@256/at_grass_dirt_nsw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 18,
+   "corners": {
+    "n": "dirt",
+    "e": "grass",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_grass_dirt_esw": {
+   "file": "@256/at_grass_dirt_esw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 19,
+   "corners": {
+    "n": "grass",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_grass_rubble_n": {
+   "file": "@256/at_grass_rubble_n.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 20,
+   "corners": {
+    "n": "rubble",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_e": {
+   "file": "@256/at_grass_rubble_e.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 21,
+   "corners": {
+    "n": "grass",
+    "e": "rubble",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_ne": {
+   "file": "@256/at_grass_rubble_ne.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 22,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_s": {
+   "file": "@256/at_grass_rubble_s.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 23,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "rubble",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_ns": {
+   "file": "@256/at_grass_rubble_ns.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 24,
+   "corners": {
+    "n": "rubble",
+    "e": "grass",
+    "s": "rubble",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_es": {
+   "file": "@256/at_grass_rubble_es.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 25,
+   "corners": {
+    "n": "grass",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_nes": {
+   "file": "@256/at_grass_rubble_nes.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 26,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "grass"
+   }
+  },
+  "at_grass_rubble_w": {
+   "file": "@256/at_grass_rubble_w.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 27,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_nw": {
+   "file": "@256/at_grass_rubble_nw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 28,
+   "corners": {
+    "n": "rubble",
+    "e": "grass",
+    "s": "grass",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_ew": {
+   "file": "@256/at_grass_rubble_ew.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 29,
+   "corners": {
+    "n": "grass",
+    "e": "rubble",
+    "s": "grass",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_new": {
+   "file": "@256/at_grass_rubble_new.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 30,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "grass",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_sw": {
+   "file": "@256/at_grass_rubble_sw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 31,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_nsw": {
+   "file": "@256/at_grass_rubble_nsw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 32,
+   "corners": {
+    "n": "rubble",
+    "e": "grass",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_grass_rubble_esw": {
+   "file": "@256/at_grass_rubble_esw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 33,
+   "corners": {
+    "n": "grass",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_grass_sidewalk_n": {
+   "file": "@256/at_grass_sidewalk_n.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 34,
+   "corners": {
+    "n": "sidewalk",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_e": {
+   "file": "@256/at_grass_sidewalk_e.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 35,
+   "corners": {
+    "n": "grass",
+    "e": "sidewalk",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_ne": {
+   "file": "@256/at_grass_sidewalk_ne.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 36,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_s": {
+   "file": "@256/at_grass_sidewalk_s.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 37,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "sidewalk",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_ns": {
+   "file": "@256/at_grass_sidewalk_ns.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 38,
+   "corners": {
+    "n": "sidewalk",
+    "e": "grass",
+    "s": "sidewalk",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_es": {
+   "file": "@256/at_grass_sidewalk_es.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 39,
+   "corners": {
+    "n": "grass",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_nes": {
+   "file": "@256/at_grass_sidewalk_nes.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 40,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "grass"
+   }
+  },
+  "at_grass_sidewalk_w": {
+   "file": "@256/at_grass_sidewalk_w.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 41,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_nw": {
+   "file": "@256/at_grass_sidewalk_nw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 42,
+   "corners": {
+    "n": "sidewalk",
+    "e": "grass",
+    "s": "grass",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_ew": {
+   "file": "@256/at_grass_sidewalk_ew.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 43,
+   "corners": {
+    "n": "grass",
+    "e": "sidewalk",
+    "s": "grass",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_new": {
+   "file": "@256/at_grass_sidewalk_new.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 44,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "grass",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_sw": {
+   "file": "@256/at_grass_sidewalk_sw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 45,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_nsw": {
+   "file": "@256/at_grass_sidewalk_nsw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 46,
+   "corners": {
+    "n": "sidewalk",
+    "e": "grass",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_grass_sidewalk_esw": {
+   "file": "@256/at_grass_sidewalk_esw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 47,
+   "corners": {
+    "n": "grass",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_n": {
+   "file": "@256/at_sidewalk_asphalt_n.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 48,
+   "corners": {
+    "n": "asphalt",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_e": {
+   "file": "@256/at_sidewalk_asphalt_e.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 49,
+   "corners": {
+    "n": "sidewalk",
+    "e": "asphalt",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_ne": {
+   "file": "@256/at_sidewalk_asphalt_ne.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 50,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "sidewalk",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_s": {
+   "file": "@256/at_sidewalk_asphalt_s.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 51,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "asphalt",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_ns": {
+   "file": "@256/at_sidewalk_asphalt_ns.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 52,
+   "corners": {
+    "n": "asphalt",
+    "e": "sidewalk",
+    "s": "asphalt",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_es": {
+   "file": "@256/at_sidewalk_asphalt_es.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 53,
+   "corners": {
+    "n": "sidewalk",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_nes": {
+   "file": "@256/at_sidewalk_asphalt_nes.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 54,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "sidewalk"
+   }
+  },
+  "at_sidewalk_asphalt_w": {
+   "file": "@256/at_sidewalk_asphalt_w.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 55,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_nw": {
+   "file": "@256/at_sidewalk_asphalt_nw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 56,
+   "corners": {
+    "n": "asphalt",
+    "e": "sidewalk",
+    "s": "sidewalk",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_ew": {
+   "file": "@256/at_sidewalk_asphalt_ew.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 57,
+   "corners": {
+    "n": "sidewalk",
+    "e": "asphalt",
+    "s": "sidewalk",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_new": {
+   "file": "@256/at_sidewalk_asphalt_new.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 58,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "sidewalk",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_sw": {
+   "file": "@256/at_sidewalk_asphalt_sw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 59,
+   "corners": {
+    "n": "sidewalk",
+    "e": "sidewalk",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_nsw": {
+   "file": "@256/at_sidewalk_asphalt_nsw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 60,
+   "corners": {
+    "n": "asphalt",
+    "e": "sidewalk",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_sidewalk_asphalt_esw": {
+   "file": "@256/at_sidewalk_asphalt_esw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 61,
+   "corners": {
+    "n": "sidewalk",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_n": {
+   "file": "@256/at_grass_asphalt_n.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 62,
+   "corners": {
+    "n": "asphalt",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_e": {
+   "file": "@256/at_grass_asphalt_e.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 63,
+   "corners": {
+    "n": "grass",
+    "e": "asphalt",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_ne": {
+   "file": "@256/at_grass_asphalt_ne.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 64,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_s": {
+   "file": "@256/at_grass_asphalt_s.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 65,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "asphalt",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_ns": {
+   "file": "@256/at_grass_asphalt_ns.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 66,
+   "corners": {
+    "n": "asphalt",
+    "e": "grass",
+    "s": "asphalt",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_es": {
+   "file": "@256/at_grass_asphalt_es.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 67,
+   "corners": {
+    "n": "grass",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_nes": {
+   "file": "@256/at_grass_asphalt_nes.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 68,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "grass"
+   }
+  },
+  "at_grass_asphalt_w": {
+   "file": "@256/at_grass_asphalt_w.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 69,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_nw": {
+   "file": "@256/at_grass_asphalt_nw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 70,
+   "corners": {
+    "n": "asphalt",
+    "e": "grass",
+    "s": "grass",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_ew": {
+   "file": "@256/at_grass_asphalt_ew.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 71,
+   "corners": {
+    "n": "grass",
+    "e": "asphalt",
+    "s": "grass",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_new": {
+   "file": "@256/at_grass_asphalt_new.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 72,
+   "corners": {
+    "n": "asphalt",
+    "e": "asphalt",
+    "s": "grass",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_sw": {
+   "file": "@256/at_grass_asphalt_sw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 73,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_nsw": {
+   "file": "@256/at_grass_asphalt_nsw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 74,
+   "corners": {
+    "n": "asphalt",
+    "e": "grass",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_grass_asphalt_esw": {
+   "file": "@256/at_grass_asphalt_esw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 75,
+   "corners": {
+    "n": "grass",
+    "e": "asphalt",
+    "s": "asphalt",
+    "w": "asphalt"
+   }
+  },
+  "at_dirt_rubble_n": {
+   "file": "@256/at_dirt_rubble_n.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 76,
+   "corners": {
+    "n": "rubble",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_e": {
+   "file": "@256/at_dirt_rubble_e.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 77,
+   "corners": {
+    "n": "dirt",
+    "e": "rubble",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_ne": {
+   "file": "@256/at_dirt_rubble_ne.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 78,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "dirt",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_s": {
+   "file": "@256/at_dirt_rubble_s.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 79,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "rubble",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_ns": {
+   "file": "@256/at_dirt_rubble_ns.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 80,
+   "corners": {
+    "n": "rubble",
+    "e": "dirt",
+    "s": "rubble",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_es": {
+   "file": "@256/at_dirt_rubble_es.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 81,
+   "corners": {
+    "n": "dirt",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_nes": {
+   "file": "@256/at_dirt_rubble_nes.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 82,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "dirt"
+   }
+  },
+  "at_dirt_rubble_w": {
+   "file": "@256/at_dirt_rubble_w.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 83,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_nw": {
+   "file": "@256/at_dirt_rubble_nw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 84,
+   "corners": {
+    "n": "rubble",
+    "e": "dirt",
+    "s": "dirt",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_ew": {
+   "file": "@256/at_dirt_rubble_ew.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 85,
+   "corners": {
+    "n": "dirt",
+    "e": "rubble",
+    "s": "dirt",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_new": {
+   "file": "@256/at_dirt_rubble_new.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 86,
+   "corners": {
+    "n": "rubble",
+    "e": "rubble",
+    "s": "dirt",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_sw": {
+   "file": "@256/at_dirt_rubble_sw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 87,
+   "corners": {
+    "n": "dirt",
+    "e": "dirt",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_nsw": {
+   "file": "@256/at_dirt_rubble_nsw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 88,
+   "corners": {
+    "n": "rubble",
+    "e": "dirt",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_dirt_rubble_esw": {
+   "file": "@256/at_dirt_rubble_esw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 89,
+   "corners": {
+    "n": "dirt",
+    "e": "rubble",
+    "s": "rubble",
+    "w": "rubble"
+   }
+  },
+  "at_grass_lot_n": {
+   "file": "@256/at_grass_lot_n.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 90,
+   "corners": {
+    "n": "lot",
+    "e": "grass",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_e": {
+   "file": "@256/at_grass_lot_e.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 91,
+   "corners": {
+    "n": "grass",
+    "e": "lot",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_ne": {
+   "file": "@256/at_grass_lot_ne.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 92,
+   "corners": {
+    "n": "lot",
+    "e": "lot",
+    "s": "grass",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_s": {
+   "file": "@256/at_grass_lot_s.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 93,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "lot",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_ns": {
+   "file": "@256/at_grass_lot_ns.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 94,
+   "corners": {
+    "n": "lot",
+    "e": "grass",
+    "s": "lot",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_es": {
+   "file": "@256/at_grass_lot_es.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 95,
+   "corners": {
+    "n": "grass",
+    "e": "lot",
+    "s": "lot",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_nes": {
+   "file": "@256/at_grass_lot_nes.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 96,
+   "corners": {
+    "n": "lot",
+    "e": "lot",
+    "s": "lot",
+    "w": "grass"
+   }
+  },
+  "at_grass_lot_w": {
+   "file": "@256/at_grass_lot_w.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 97,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "grass",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_nw": {
+   "file": "@256/at_grass_lot_nw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 98,
+   "corners": {
+    "n": "lot",
+    "e": "grass",
+    "s": "grass",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_ew": {
+   "file": "@256/at_grass_lot_ew.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 99,
+   "corners": {
+    "n": "grass",
+    "e": "lot",
+    "s": "grass",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_new": {
+   "file": "@256/at_grass_lot_new.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 100,
+   "corners": {
+    "n": "lot",
+    "e": "lot",
+    "s": "grass",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_sw": {
+   "file": "@256/at_grass_lot_sw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 101,
+   "corners": {
+    "n": "grass",
+    "e": "grass",
+    "s": "lot",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_nsw": {
+   "file": "@256/at_grass_lot_nsw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 102,
+   "corners": {
+    "n": "lot",
+    "e": "grass",
+    "s": "lot",
+    "w": "lot"
+   }
+  },
+  "at_grass_lot_esw": {
+   "file": "@256/at_grass_lot_esw.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128,
+    128
+   ],
+   "sheet_index": 103,
+   "corners": {
+    "n": "grass",
+    "e": "lot",
+    "s": "lot",
+    "w": "lot"
+   }
+  }
+ }
+}

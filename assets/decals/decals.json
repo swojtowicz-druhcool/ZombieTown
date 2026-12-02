@@ -1,0 +1,343 @@
+{
+ "note": "decal_*: flat ground stains, anchor = centre, draw after the ground and before objects. road_*: same size and anchor as a ground tile (128x64 / 256x128), draw on top of the asphalt tile; _x = road running along grid x.",
+ "@128": {
+  "decal_blood": {
+   "file": "@128/decal_blood.png",
+   "size": [
+    115,
+    58
+   ],
+   "anchor": [
+    57.5,
+    29.0
+   ],
+   "kind": "decal"
+  },
+  "decal_oil": {
+   "file": "@128/decal_oil.png",
+   "size": [
+    102,
+    51
+   ],
+   "anchor": [
+    51.0,
+    25.5
+   ],
+   "kind": "decal"
+  },
+  "decal_crack": {
+   "file": "@128/decal_crack.png",
+   "size": [
+    179,
+    89
+   ],
+   "anchor": [
+    89.5,
+    44.5
+   ],
+   "kind": "decal"
+  },
+  "decal_scorch": {
+   "file": "@128/decal_scorch.png",
+   "size": [
+    166,
+    83
+   ],
+   "anchor": [
+    83.0,
+    41.5
+   ],
+   "kind": "decal"
+  },
+  "decal_skid": {
+   "file": "@128/decal_skid.png",
+   "size": [
+    205,
+    102
+   ],
+   "anchor": [
+    102.5,
+    51.0
+   ],
+   "kind": "decal"
+  },
+  "decal_litter": {
+   "file": "@128/decal_litter.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64.0,
+    32.0
+   ],
+   "kind": "decal"
+  },
+  "road_lane_x": {
+   "file": "@128/road_lane_x.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64.0,
+    64.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_lane_y": {
+   "file": "@128/road_lane_y.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64.0,
+    64.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_zebra_x": {
+   "file": "@128/road_zebra_x.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64.0,
+    64.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_zebra_y": {
+   "file": "@128/road_zebra_y.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64.0,
+    64.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_stop_x": {
+   "file": "@128/road_stop_x.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64.0,
+    64.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_stop_y": {
+   "file": "@128/road_stop_y.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64.0,
+    64.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_parking_x": {
+   "file": "@128/road_parking_x.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64.0,
+    64.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_parking_y": {
+   "file": "@128/road_parking_y.png",
+   "size": [
+    128,
+    64
+   ],
+   "anchor": [
+    64.0,
+    64.0
+   ],
+   "kind": "road_marking"
+  }
+ },
+ "@256": {
+  "decal_blood": {
+   "file": "@256/decal_blood.png",
+   "size": [
+    230,
+    115
+   ],
+   "anchor": [
+    115.0,
+    57.5
+   ],
+   "kind": "decal"
+  },
+  "decal_oil": {
+   "file": "@256/decal_oil.png",
+   "size": [
+    205,
+    102
+   ],
+   "anchor": [
+    102.5,
+    51.0
+   ],
+   "kind": "decal"
+  },
+  "decal_crack": {
+   "file": "@256/decal_crack.png",
+   "size": [
+    358,
+    179
+   ],
+   "anchor": [
+    179.0,
+    89.5
+   ],
+   "kind": "decal"
+  },
+  "decal_scorch": {
+   "file": "@256/decal_scorch.png",
+   "size": [
+    333,
+    166
+   ],
+   "anchor": [
+    166.5,
+    83.0
+   ],
+   "kind": "decal"
+  },
+  "decal_skid": {
+   "file": "@256/decal_skid.png",
+   "size": [
+    410,
+    205
+   ],
+   "anchor": [
+    205.0,
+    102.5
+   ],
+   "kind": "decal"
+  },
+  "decal_litter": {
+   "file": "@256/decal_litter.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128.0,
+    64.0
+   ],
+   "kind": "decal"
+  },
+  "road_lane_x": {
+   "file": "@256/road_lane_x.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128.0,
+    128.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_lane_y": {
+   "file": "@256/road_lane_y.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128.0,
+    128.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_zebra_x": {
+   "file": "@256/road_zebra_x.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128.0,
+    128.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_zebra_y": {
+   "file": "@256/road_zebra_y.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128.0,
+    128.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_stop_x": {
+   "file": "@256/road_stop_x.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128.0,
+    128.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_stop_y": {
+   "file": "@256/road_stop_y.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128.0,
+    128.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_parking_x": {
+   "file": "@256/road_parking_x.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128.0,
+    128.0
+   ],
+   "kind": "road_marking"
+  },
+  "road_parking_y": {
+   "file": "@256/road_parking_y.png",
+   "size": [
+    256,
+    128
+   ],
+   "anchor": [
+    128.0,
+    128.0
+   ],
+   "kind": "road_marking"
+  }
+ }
+}

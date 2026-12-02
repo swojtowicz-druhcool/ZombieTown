@@ -1,0 +1,424 @@
+import { assetUrl, catalog, decalUrl, fxUrl, groundUrl, image } from './catalog';
+import { HH, HW, TH, TW, worldToScreen, type View } from './iso';
+import { groundTile, wallSpriteName } from './mapdata';
+import type { Camera, LayerId, TownMap } from './types';
+import type { Bullet, FxBurst, Game, Gem, Pickup, Zombie } from './game';
+
+export interface Ghost {
+  cat?: 'buildings' | 'props' | 'vehicles' | 'camp';
+  name: string;
+  gx: number;
+  gy: number;
+  kind: 'object' | 'wall' | 'mark' | 'decal';
+  ok: boolean;
+}
+
+export interface DrawOpts {
+  hidden: Set<LayerId>;
+  showGrid: boolean;
+  hover: { cx: number; cy: number } | null;
+  ghost: Ghost | null;
+}
+
+const NONE: DrawOpts = { hidden: new Set(), showGrid: false, hover: null, ghost: null };
+
+function cull(x: number, y: number, w: number, h: number, view: View, margin = 280): boolean {
+  return x + w < -margin || y + h < -margin || x > view.w + margin || y > view.h + margin;
+}
+
+function diamond(
+  ctx: CanvasRenderingContext2D,
+  gx: number,
+  gy: number,
+  cam: Camera,
+  view: View,
+  shakeX: number,
+  shakeY: number,
+): void {
+  const p = (x: number, y: number) => worldToScreen(x, y, cam, view, shakeX, shakeY);
+  const a = p(gx, gy);
+  const b = p(gx + 1, gy);
+  const c = p(gx + 1, gy + 1);
+  const d = p(gx, gy + 1);
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.lineTo(c.x, c.y);
+  ctx.lineTo(d.x, d.y);
+  ctx.closePath();
+}
+
+function drawSprite(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  anchorX: number,
+  anchorY: number,
+  sx: number,
+  sy: number,
+  zoom: number,
+  dw?: number,
+  dh?: number,
+): void {
+  const w = (dw ?? img.naturalWidth) * zoom;
+  const h = (dh ?? img.naturalHeight) * zoom;
+  ctx.drawImage(img, sx - anchorX * zoom, sy - anchorY * zoom, w, h);
+}
+
+interface Sorted {
+  depth: number;
+  draw: (ctx: CanvasRenderingContext2D) => void;
+}
+
+export function drawWorld(
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  view: View,
+  opts: DrawOpts = NONE,
+): void {
+  const { map, cam } = game;
+  const zoom = cam.zoom;
+  const sh = game.shake;
+  const shakeX = sh > 0 ? Math.sin(performance.now() * 0.05) * sh : 0;
+  const shakeY = sh > 0 ? Math.cos(performance.now() * 0.07) * sh * 0.6 : 0;
+  const screen = (gx: number, gy: number) => worldToScreen(gx, gy, cam, view, shakeX, shakeY);
+
+  ctx.fillStyle = '#141513';
+  ctx.fillRect(0, 0, view.w, view.h);
+
+  if (!opts.hidden.has('ground')) {
+    for (let sum = 0; sum < map.cols + map.rows; sum++) {
+      for (let x = 0; x < map.cols; x++) {
+        const y = sum - x;
+        if (y < 0 || y >= map.rows) continue;
+        const name = groundTile(map, x, y);
+        const img = image(groundUrl(name));
+        const top = screen(x, y);
+        if (cull(top.x - HW * zoom, top.y, TW * zoom, TH * zoom, view)) continue;
+        if (img) ctx.drawImage(img, top.x - HW * zoom, top.y, TW * zoom, TH * zoom);
+      }
+    }
+  }
+
+  if (!opts.hidden.has('roads')) {
+    for (const m of map.marks) {
+      const img = image(decalUrl(m.name));
+      const top = screen(m.gx, m.gy);
+      if (!img || cull(top.x - HW * zoom, top.y, TW * zoom, TH * zoom, view)) continue;
+      ctx.drawImage(img, top.x - HW * zoom, top.y, TW * zoom, TH * zoom);
+    }
+  }
+
+  if (!opts.hidden.has('decals')) {
+    for (const d of map.decals) {
+      const def = catalog.decals[d.name];
+      const img = def ? image(assetUrl('decals', def.file)) : null;
+      if (!def || !img) continue;
+      const p = screen(d.gx, d.gy);
+      if (cull(p.x - def.anchor[0] * zoom, p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view)) continue;
+      drawSprite(ctx, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+    }
+  }
+
+  const batch: Sorted[] = [];
+  const now = performance.now();
+
+  const pushObject = (cat: string, name: string, gx: number, gy: number, layer: LayerId) => {
+    if (opts.hidden.has(layer)) return;
+    const def = cat === 'barricades' ? catalog.walls[name] : catalog.objects[cat as 'buildings']?.[name];
+    if (!def) return;
+    const fp = def.footprint ?? [1, 1];
+    const depth = gx + gy + fp[0] + fp[1];
+    batch.push({
+      depth,
+      draw: (c) => {
+        const img = image(assetUrl(cat, def.file));
+        const p = screen(gx + fp[0], gy + fp[1]);
+        if (!img) return;
+        if (cull(p.x - def.anchor[0] * zoom, p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view, 480)) return;
+        drawSprite(c, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+        if (def.fx_points) {
+          for (const [fxName, off] of Object.entries(def.fx_points)) {
+            drawFx(c, fxName, p.x + off[0] * zoom, p.y + off[1] * zoom, now, zoom);
+          }
+        }
+      },
+    });
+  };
+
+  for (const o of map.objects) pushObject(o.cat, o.name, o.gx, o.gy, o.cat);
+  if (!opts.hidden.has('barricades')) {
+    for (const w of map.walls) pushObject('barricades', wallSpriteName(map, w), w.gx, w.gy, 'barricades');
+  }
+
+  for (const gem of game.gems) {
+    batch.push({
+      depth: gem.gx + gem.gy + 0.2,
+      draw: (c) => drawGem(c, screen(gem.gx, gem.gy), zoom, now),
+    });
+  }
+  for (const pick of game.pickups) {
+    batch.push({
+      depth: pick.gx + pick.gy + 0.2,
+      draw: (c) => drawPickup(c, screen(pick.gx, pick.gy), zoom),
+    });
+  }
+  for (const z of game.zombies) {
+    batch.push({
+      depth: z.gx + z.gy + 0.35,
+      draw: (c) => drawZombie(c, z, screen(z.gx, z.gy), zoom, now),
+    });
+  }
+  batch.push({
+    depth: game.player.gx + game.player.gy + 0.4,
+    draw: (c) => drawPlayer(c, game, screen(game.player.gx, game.player.gy), zoom, now),
+  });
+
+  batch.sort((a, b) => a.depth - b.depth);
+  for (const item of batch) item.draw(ctx);
+
+  for (const b of game.bullets) {
+    const p = screen(b.gx, b.gy);
+    ctx.fillStyle = '#ffe08a';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3.5 * zoom, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (const fx of game.fx) drawBurst(ctx, fx, screen(fx.gx, fx.gy), now, zoom);
+
+  if (opts.showGrid) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= map.cols; i++) {
+      const a = screen(i, 0);
+      const b = screen(i, map.rows);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    for (let i = 0; i <= map.rows; i++) {
+      const a = screen(0, i);
+      const b = screen(map.cols, i);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (opts.hover && opts.hover.cx >= 0 && opts.hover.cy >= 0 && opts.hover.cx < map.cols && opts.hover.cy < map.rows) {
+    ctx.save();
+    diamond(ctx, opts.hover.cx, opts.hover.cy, cam, view, shakeX, shakeY);
+    ctx.fillStyle = 'rgba(255,201,74,0.16)';
+    ctx.strokeStyle = 'rgba(255,201,74,0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (opts.ghost) drawGhost(ctx, opts.ghost, cam, view, shakeX, shakeY, zoom);
+}
+
+function drawGhost(
+  ctx: CanvasRenderingContext2D,
+  ghost: Ghost,
+  cam: Camera,
+  view: View,
+  shakeX: number,
+  shakeY: number,
+  zoom: number,
+): void {
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  const screen = (gx: number, gy: number) => worldToScreen(gx, gy, cam, view, shakeX, shakeY);
+  if (ghost.kind === 'object' && ghost.cat) {
+    const def = catalog.objects[ghost.cat][ghost.name];
+    const img = def ? image(assetUrl(ghost.cat, def.file)) : null;
+    if (def && img) {
+      const fp = def.footprint ?? [1, 1];
+      const p = screen(ghost.gx + fp[0], ghost.gy + fp[1]);
+      drawSprite(ctx, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = ghost.ok ? 'rgba(120,220,140,0.9)' : 'rgba(230,80,70,0.95)';
+      for (let x = 0; x < fp[0]; x++) {
+        for (let y = 0; y < fp[1]; y++) {
+          diamond(ctx, ghost.gx + x, ghost.gy + y, cam, view, shakeX, shakeY);
+          ctx.stroke();
+        }
+      }
+    }
+  } else if (ghost.kind === 'wall') {
+    const name = ghost.name;
+    const def = catalog.walls[name];
+    const img = def ? image(assetUrl('barricades', def.file)) : null;
+    if (def && img) {
+      const p = screen(ghost.gx + 1, ghost.gy + 1);
+      drawSprite(ctx, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+    }
+  } else if (ghost.kind === 'mark') {
+    const img = image(decalUrl(ghost.name));
+    const top = screen(ghost.gx, ghost.gy);
+    if (img) ctx.drawImage(img, top.x - HW * zoom, top.y, TW * zoom, TH * zoom);
+  } else if (ghost.kind === 'decal') {
+    const def = catalog.decals[ghost.name];
+    const img = def ? image(assetUrl('decals', def.file)) : null;
+    if (def && img) {
+      const p = screen(ghost.gx, ghost.gy);
+      drawSprite(ctx, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+    }
+  }
+  ctx.restore();
+}
+
+function drawFx(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, now: number, zoom: number): void {
+  const def = catalog.fx[name];
+  if (!def) return;
+  const img = image(fxUrl(def));
+  if (!img) return;
+  const [fw, fh] = def.frame_size;
+  const frame = Math.floor(now / 1000 * def.fps) % def.frames;
+  ctx.drawImage(img, frame * fw, 0, fw, fh, x - def.anchor[0] * zoom, y - def.anchor[1] * zoom, fw * zoom, fh * zoom);
+}
+
+function drawBurst(ctx: CanvasRenderingContext2D, fx: FxBurst, p: { x: number; y: number }, now: number, zoom: number): void {
+  const def = catalog.fx[fx.name];
+  if (!def) return;
+  const img = image(fxUrl(def));
+  if (!img) return;
+  const i = Math.floor(((now - fx.t0) / 1000) * def.fps);
+  if (i < 0 || i >= def.frames) return;
+  const [fw, fh] = def.frame_size;
+  let dx = p.x;
+  let dy = p.y;
+  ctx.save();
+  if (fx.angle) {
+    ctx.translate(p.x, p.y);
+    ctx.rotate(fx.angle);
+    dx = 0;
+    dy = 0;
+  }
+  ctx.drawImage(
+    img,
+    i * fw,
+    0,
+    fw,
+    fh,
+    dx - def.anchor[0] * zoom,
+    dy - def.anchor[1] * zoom,
+    fw * zoom,
+    fh * zoom,
+  );
+  ctx.restore();
+}
+
+function drawGem(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, zoom: number, now: number): void {
+  const bob = Math.sin(now / 180) * 3 * zoom;
+  ctx.save();
+  ctx.translate(p.x, p.y + bob);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(0, 6 * zoom, 6 * zoom, 3 * zoom, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8dff72';
+  ctx.beginPath();
+  ctx.moveTo(0, -9 * zoom);
+  ctx.lineTo(6 * zoom, 0);
+  ctx.lineTo(0, 8 * zoom);
+  ctx.lineTo(-6 * zoom, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawPickup(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, zoom: number): void {
+  const img = image('/assets/icons/@64/medkit.png');
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y + 4, 10 * zoom, 5 * zoom, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (img) ctx.drawImage(img, p.x - 16 * zoom, p.y - 28 * zoom, 32 * zoom, 32 * zoom);
+  ctx.restore();
+}
+
+function drawZombie(
+  ctx: CanvasRenderingContext2D,
+  z: Zombie,
+  p: { x: number; y: number },
+  zoom: number,
+  now: number,
+): void {
+  const bob = Math.sin(now / 140 + z.phase) * 2 * zoom;
+  const s = z.scale * zoom;
+  ctx.save();
+  ctx.translate(p.x, p.y + bob);
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 12 * s, 6 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const flash = z.hit > 0;
+  ctx.fillStyle = flash ? '#f4f1e4' : z.color;
+  ctx.beginPath();
+  ctx.ellipse(0, -16 * s, 9 * s, 12 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = flash ? '#fff' : z.skin;
+  ctx.beginPath();
+  ctx.arc(0, -28 * s, 7 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2a1c1c';
+  ctx.fillRect(-3 * s, -30 * s, 2 * s, 2 * s);
+  ctx.fillRect(1.5 * s, -30 * s, 2 * s, 2 * s);
+  const swing = Math.sin(now / 100 + z.phase) * 5 * s;
+  ctx.strokeStyle = flash ? '#f4f1e4' : z.color;
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  ctx.moveTo(-8 * s, -16 * s);
+  ctx.lineTo(-14 * s, -6 * s + swing);
+  ctx.moveTo(8 * s, -16 * s);
+  ctx.lineTo(14 * s, -6 * s - swing);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPlayer(
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  p: { x: number; y: number },
+  zoom: number,
+  now: number,
+): void {
+  const bob = Math.sin(now / 160) * (game.moving ? 2 : 0.4) * zoom;
+  ctx.save();
+  ctx.translate(p.x, p.y + bob);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 12 * zoom, 6 * zoom, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (game.aim) {
+    ctx.strokeStyle = 'rgba(255,224,138,0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -18 * zoom);
+    ctx.lineTo(Math.cos(game.aim) * 26 * zoom, Math.sin(game.aim) * 26 * zoom - 10 * zoom);
+    ctx.stroke();
+  }
+  const hurt = game.playerHurt > 0;
+  ctx.fillStyle = hurt ? '#f2d2c4' : '#d4653a';
+  ctx.beginPath();
+  ctx.ellipse(0, -16 * zoom, 8 * zoom, 11 * zoom, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = hurt ? '#fff' : '#e6b089';
+  ctx.beginPath();
+  ctx.arc(0, -28 * zoom, 6.5 * zoom, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2c241c';
+  ctx.fillRect(-5 * zoom, -34 * zoom, 10 * zoom, 3 * zoom);
+  ctx.restore();
+}
+
+export type { Bullet, Gem, Pickup };
