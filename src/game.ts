@@ -103,7 +103,6 @@ export class Game {
   over = false;
   offer: Upgrade[] | null = null;
   offerId = 0;
-  devHint = false;
 
   constructor(map: TownMap) {
     this.map = map;

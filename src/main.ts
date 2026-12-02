@@ -1,4 +1,5 @@
 import { loadCatalog } from './catalog';
+import { editorDraw, editorToggle, mountEditor } from './editor';
 import { Game, input, preloadUsed } from './game';
 import type { View } from './iso';
 import { blankMap, isTownMap, normalizeMap } from './mapdata';
@@ -93,9 +94,7 @@ function syncUi(game: Game): void {
   const mm = String(Math.floor(t / 60)).padStart(2, '0');
   const ss = String(t % 60).padStart(2, '0');
   stats.textContent = `Lv ${game.level}   ${mm}:${ss}   ${game.kills} kills`;
-  hint.textContent = game.devHint
-    ? 'WASD move · weapons fire on their own · Space pauses into the map editor'
-    : 'WASD move · weapons fire on their own';
+  hint.textContent = 'WASD move · weapons fire on their own · Space pauses into the map editor';
 
   if (game.editing) {
     modal.hidden = true;
@@ -163,15 +162,9 @@ async function boot(): Promise<void> {
   const map = await loadMap();
   await preloadUsed(map);
   const game = new Game(map);
-  game.devHint = import.meta.env.DEV;
-  let editorTick: (dt: number) => void = () => {};
-  let editOpts: () => DrawOpts | undefined = () => undefined;
-  if (import.meta.env.DEV) {
-    const editor = await import('./editor');
-    editorTick = editor.mountEditor(game, canvas, view);
-    editOpts = () => (editor.editorDraw.active ? editor.editorDraw : undefined);
-    onSpace = () => editor.editorToggle();
-  }
+  const editorTick = mountEditor(game, canvas, view);
+  const editOpts = (): DrawOpts | undefined => (editorDraw.active ? editorDraw : undefined);
+  onSpace = () => editorToggle();
   loading.remove();
 
   let last = performance.now();
