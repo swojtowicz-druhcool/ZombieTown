@@ -1235,6 +1235,7 @@ input:focus-visible {
 .coll-body {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -1248,6 +1249,12 @@ input:focus-visible {
 }
 
 .coll-cats { display: flex; flex-wrap: wrap; gap: 0.3em; }
+
+/* Without these the scrolling strip of pieces widens the whole panel past the screen. */
+.coll-panel,
+.coll-side,
+.coll-main,
+.coll-palette { min-width: 0; }
 
 .coll-cats button {
   padding: 0.3em 0.7em;
@@ -1268,7 +1275,14 @@ input:focus-visible {
   scrollbar-color: #2c3826 transparent;
 }
 
-.coll-palette.palette button { flex: 0 0 4.4em; }
+.coll-palette.palette button {
+  flex: 0 0 4.4em;
+  height: 4.4em;
+  padding: 0.25em 0.15em;
+  background-origin: content-box;
+}
+
+.coll-palette.palette button span { position: relative; z-index: 1; }
 
 .coll-palette button.custom::after,
 .coll-palette button.none::after {
@@ -1379,6 +1393,14 @@ input:focus-visible {
     flex: 1;
     min-height: 0;
     align-content: start;
+    /* Fixed rows: in a scrolling column, square tiles sized only by their label and overlapped. */
+    grid-auto-rows: 5.6em;
+  }
+
+  .coll-palette.palette button {
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 0;
   }
 }
 
