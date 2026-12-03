@@ -210,10 +210,15 @@ input:focus-visible {
   z-index: 3;
 }
 
-#hud[hidden], #zoom[hidden], #levels-btn[hidden] { display: none; }
+#hud[hidden], #zoom[hidden], #levels-btn[hidden], #dev-btn[hidden], #dev[hidden], #stats[hidden], #bossbar[hidden] { display: none; }
 #phone.editing #hud,
 #phone.editing #zoom,
-#phone.editing #levels-btn { display: none; }
+#phone.editing #levels-btn,
+#phone.editing #dev-btn,
+#phone.editing #dev,
+#phone.editing #stats,
+#phone.editing #bossbar,
+#phone.editing #stage-banner { display: none; }
 
 .bar-row {
   display: flex;
@@ -694,7 +699,7 @@ input:focus-visible {
 
 .tally {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.5em;
   margin-bottom: 1.3em;
 }
@@ -729,6 +734,231 @@ input:focus-visible {
 
 .over .actions .btn { flex: 1; }
 .over .actions .btn.primary { flex: 1.6; }
+
+.over.won {
+  border-color: rgba(166, 255, 61, 0.35);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(95, 209, 42, 0.3), transparent 70%),
+    linear-gradient(180deg, rgba(14, 24, 12, 0.96), rgba(8, 12, 8, 0.96));
+  box-shadow: 0 1em 3em rgba(0, 0, 0, 0.6), 0 0 3em -1em var(--toxic-glow);
+}
+.over.won h2 {
+  color: var(--toxic);
+  text-shadow: 0 0 0.3em var(--toxic-glow), 0 0.06em 0 #1d3a08;
+}
+.over.won .actions { flex-wrap: wrap; }
+.over.won .actions .btn.primary { flex: 1 1 40%; }
+
+/* ---------- Stages ---------- */
+
+.stage-chip {
+  --sc: var(--toxic);
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.45em;
+  padding: 0.3em 0.6em 0.45em;
+  border-radius: 0.55em;
+  background: rgba(8, 11, 7, 0.72);
+  border: 1px solid var(--line-2);
+  font-size: 0.85em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  overflow: hidden;
+  backdrop-filter: blur(4px);
+}
+.stage-chip[data-type='wave'] { --sc: #62b4f2; }
+.stage-chip[data-type='elite'] { --sc: #c05cff; }
+.stage-chip[data-type='boss'] { --sc: #ff5a3c; }
+.stage-n { font-weight: 800; color: var(--text); }
+.stage-name { font-weight: 600; color: var(--sc); }
+.stage-left { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stage-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.2em;
+  background: rgba(255, 255, 255, 0.06);
+}
+.stage-track span {
+  display: block;
+  height: 100%;
+  background: var(--sc);
+  box-shadow: 0 0 0.5em var(--sc);
+}
+
+#stage-banner {
+  --sc: var(--toxic);
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translate(-50%, -50%);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+  z-index: 3;
+  width: max-content;
+  max-width: 90%;
+}
+#stage-banner[data-type='wave'] { --sc: #62b4f2; }
+#stage-banner[data-type='elite'] { --sc: #c05cff; }
+#stage-banner[data-type='boss'] { --sc: #ff5a3c; }
+#stage-banner.on { display: flex; animation: stage-in 3.2s ease forwards; }
+#stage-banner small {
+  font-weight: 800;
+  font-size: 0.95em;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--sc);
+}
+#stage-banner b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 3.2em;
+  line-height: 1.05;
+  color: #fff;
+  text-shadow: 0 0 0.35em var(--sc), 0 0.06em 0 #000;
+}
+#stage-banner span {
+  color: var(--text);
+  font-size: 1em;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 2px #000;
+}
+@keyframes stage-in {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); }
+  10% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -60%); }
+}
+
+#bossbar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(4em + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(26em, 70%);
+  z-index: 3;
+  pointer-events: none;
+  text-align: center;
+}
+#bossbar b {
+  display: block;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.3em;
+  letter-spacing: 0.06em;
+  color: #c05cff;
+  text-shadow: 0 1px 2px #000;
+}
+#bossbar[data-kind='boss'] b { color: #ff5a3c; }
+#bossbar .track {
+  height: 0.7em;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+#bossbar .track span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #7a2fb0, #c05cff);
+  transition: width 0.15s;
+}
+#bossbar[data-kind='boss'] .track span { background: linear-gradient(90deg, #a8121c, #ff5a3c); }
+
+/* ---------- Dev panel and stats ---------- */
+
+#dev-btn {
+  position: absolute;
+  right: 0.8em;
+  top: calc(6.2em + env(safe-area-inset-top));
+  z-index: 4;
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.8em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hazard);
+  background: rgba(8, 11, 7, 0.78);
+  border: 1px dashed rgba(255, 204, 46, 0.45);
+  border-radius: 0.55em;
+  padding: 0.35em 0.7em;
+  cursor: pointer;
+}
+#dev-btn:hover { border-color: var(--hazard); }
+
+#dev {
+  position: absolute;
+  right: 0.8em;
+  top: calc(8.4em + env(safe-area-inset-top));
+  z-index: 4;
+  width: 12.5em;
+  padding: 0.6em 0.75em 0.75em;
+  border-radius: 0.7em;
+  background: rgba(10, 10, 6, 0.92);
+  border: 1px solid rgba(255, 204, 46, 0.35);
+  box-shadow: 0 0.6em 2em rgba(0, 0, 0, 0.5);
+  font-size: 0.9em;
+}
+#dev h4 {
+  margin: 0 0 0.4em;
+  font-size: 0.8em;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--hazard);
+}
+.dev-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.2em 0;
+  cursor: pointer;
+}
+.dev-row input { accent-color: var(--hazard); margin: 0; }
+.dev-row select {
+  margin-left: auto;
+  font: inherit;
+  color: var(--text);
+  background: #1a1c14;
+  border: 1px solid var(--line-2);
+  border-radius: 0.35em;
+  padding: 0.1em 0.3em;
+}
+.dev-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35em;
+  margin-top: 0.5em;
+}
+.dev-acts button {
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(255, 204, 46, 0.08);
+  border: 1px solid rgba(255, 204, 46, 0.3);
+  border-radius: 0.4em;
+  padding: 0.3em 0.2em;
+  cursor: pointer;
+}
+.dev-acts button:hover { background: rgba(255, 204, 46, 0.2); }
+
+#stats {
+  align-self: flex-start;
+  width: max-content;
+  margin: 0.2em 0 0;
+  padding: 0.5em 0.7em;
+  border-radius: 0.5em;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--line-2);
+  color: #b9e58f;
+  font: 0.64em/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+}
 
 /* ---------- Level picker / title screen ---------- */
 

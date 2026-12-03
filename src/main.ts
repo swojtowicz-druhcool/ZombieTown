@@ -1,7 +1,7 @@
 import { loadCatalog } from './catalog';
 import { editorDraw, editorToggle, mountEditor } from './editor';
-import { Game, input, preloadUsed } from './game';
-import type { View } from './iso';
+import { Game, input, preloadUsed, saveDev, STAGE_LEN, STAGES } from './game';
+import { worldToScreen, type View } from './iso';
 import { MAP_KINDS, isMapKind } from './generate';
 import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, levelTitle, renameLevel, reorderLevels, type LevelInfo } from './levels';
 import { icon, perkIcons } from './icons';
@@ -36,11 +36,49 @@ hud.innerHTML = `
     <span class="chip">${icon.clock}<b id="clock">00:00</b></span>
     <span class="chip kills">${icon.skull}<b id="kills">0</b></span>
   </div>
+  <div class="stage-chip" id="stagechip">
+    <span class="stage-n"></span><span class="stage-name"></span><b class="stage-left"></b>
+    <i class="stage-track"><span></span></i>
+  </div>
   <div id="hint"></div>`;
 const zoomCtl = document.createElement('label');
 zoomCtl.id = 'zoom';
 zoomCtl.innerHTML = `${icon.zoom}<input type="range" min="${ZOOM_MIN}" max="${ZOOM_MAX}" step="0.01" value="${loadZoom()}" aria-label="Zoom" />`;
 const zoomInput = zoomCtl.querySelector('input') as HTMLInputElement;
+const stageBanner = document.createElement('div');
+stageBanner.id = 'stage-banner';
+const bossBar = document.createElement('div');
+bossBar.id = 'bossbar';
+bossBar.hidden = true;
+bossBar.innerHTML = '<b></b><div class="track"><span></span></div>';
+const stats = document.createElement('pre');
+stats.id = 'stats';
+stats.hidden = true;
+const devBtn = document.createElement('button');
+devBtn.id = 'dev-btn';
+devBtn.type = 'button';
+devBtn.textContent = 'Dev';
+devBtn.title = 'Developer options (`)';
+devBtn.hidden = true;
+const dev = document.createElement('div');
+dev.id = 'dev';
+dev.hidden = true;
+dev.innerHTML = `
+  <h4>Developer</h4>
+  <label class="dev-row"><input type="checkbox" name="god" /> God mode</label>
+  <label class="dev-row"><input type="checkbox" name="oneShot" /> One-shot kills</label>
+  <label class="dev-row"><input type="checkbox" name="stats" /> Show stats</label>
+  <label class="dev-row">XP gain
+    <select name="xpMul">
+      <option value="1">×1</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option>
+    </select>
+  </label>
+  <div class="dev-acts">
+    <button type="button" data-act="skip">Skip stage</button>
+    <button type="button" data-act="level">Level up</button>
+    <button type="button" data-act="kill">Kill all</button>
+    <button type="button" data-act="heal">Full heal</button>
+  </div>`;
 const banner = document.createElement('div');
 banner.id = 'banner';
 const modal = document.createElement('div');
@@ -84,7 +122,8 @@ picker.innerHTML = `
   </div>`;
 hud.hidden = true;
 zoomCtl.hidden = true;
-phone.append(hud, zoomCtl, banner, modal, levelsBtn, picker, loading);
+hud.append(stats);
+phone.append(hud, zoomCtl, stageBanner, bossBar, banner, modal, devBtn, dev, levelsBtn, picker, loading);
 
 // The canvas, not the frame: the desktop editor sidebar takes part of the frame.
 const view = (): View => {
@@ -108,6 +147,11 @@ function resize(): void {
 let game: Game | null = null;
 
 window.addEventListener('keydown', (ev) => {
+  if (ev.target instanceof Element && ev.target.closest('#dev')) return;
+  if (ev.code === 'Backquote' && game && !game.picking && !game.editing) {
+    dev.hidden = !dev.hidden;
+    return;
+  }
   if (ev.code === 'Space') ev.preventDefault();
   input.keys.add(ev.code);
   if ((ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') && !ev.repeat) input.dash = true;
@@ -129,6 +173,122 @@ canvas.addEventListener('wheel', (ev) => {
   const factor = ev.deltaY < 0 ? 1.08 : 1 / 1.08;
   game.setZoom(game.cam.zoom * factor);
 }, { passive: false });
+
+devBtn.addEventListener('click', () => {
+  dev.hidden = !dev.hidden;
+});
+dev.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (!game) return;
+  if (el instanceof HTMLInputElement && (el.name === 'god' || el.name === 'oneShot' || el.name === 'stats')) {
+    game.dev[el.name] = el.checked;
+  } else if (el instanceof HTMLSelectElement && el.name === 'xpMul') {
+    game.dev.xpMul = Number(el.value) || 1;
+  }
+  saveDev(game.dev);
+});
+dev.addEventListener('click', (ev) => {
+  const btn = ev.target instanceof Element ? ev.target.closest<HTMLButtonElement>('[data-act]') : null;
+  if (!btn || !game) return;
+  const act = btn.dataset.act;
+  if (act === 'skip') game.skipStage();
+  else if (act === 'level') game.levelUpNow();
+  else if (act === 'kill') game.killAll();
+  else if (act === 'heal') game.hp = game.maxHp;
+  btn.blur();
+});
+
+function syncDev(game: Game): void {
+  dev.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((el) => {
+    el.checked = game.dev[el.name as 'god' | 'oneShot' | 'stats'];
+  });
+  const sel = dev.querySelector('select') as HTMLSelectElement;
+  sel.value = String(game.dev.xpMul);
+}
+
+const fmtTime = (secs: number): string => {
+  const t = Math.max(0, Math.floor(secs));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+
+let shownStage = -1;
+let fps = 60;
+let statsAt = 0;
+
+function syncStage(game: Game, view: View, dt: number): void {
+  const st = game.stageInfo;
+  const chip = hud.querySelector("#stagechip") as HTMLElement;
+  chip.dataset.type = st.type;
+  (chip.querySelector('.stage-n') as HTMLElement).textContent = game.endless ? 'Endless' : `Stage ${game.stage + 1}/${STAGES.length}`;
+  (chip.querySelector('.stage-name') as HTMLElement).textContent = st.type;
+  (chip.querySelector('.stage-left') as HTMLElement).textContent = fmtTime(STAGE_LEN - game.stageT);
+  (chip.querySelector('.stage-track > span') as HTMLElement).style.width = `${Math.min(100, (100 * game.stageT) / STAGE_LEN)}%`;
+
+  if (game.stageSeq !== shownStage && game.time > 0) {
+    shownStage = game.stageSeq;
+    stageBanner.dataset.type = st.type;
+    stageBanner.innerHTML = '';
+    const small = document.createElement('small');
+    small.textContent = game.endless ? `Endless · ${st.type}` : `Stage ${game.stage + 1} · ${st.type}`;
+    const h = document.createElement('b');
+    h.textContent = game.endless ? 'No end in sight' : st.name;
+    const p = document.createElement('span');
+    p.textContent = st.desc;
+    stageBanner.append(small, h, p);
+    stageBanner.classList.remove('on');
+    void stageBanner.offsetWidth;
+    stageBanner.classList.add('on');
+  }
+
+  const big = game.bigOnes;
+  const boss = big.find((z) => z.kind === 'boss') ?? big[0];
+  bossBar.hidden = !boss || game.editing || game.picking;
+  if (boss) {
+    bossBar.dataset.kind = boss.kind;
+    (bossBar.querySelector('b') as HTMLElement).textContent =
+      boss.kind === 'boss' ? 'The Abomination' : big.length > 1 ? `Elites ×${big.length}` : 'Elite';
+    const hp = big.reduce((a, z) => a + Math.max(0, z.hp), 0);
+    const max = big.reduce((a, z) => a + z.maxHp, 0);
+    (bossBar.querySelector('span') as HTMLElement).style.width = `${(100 * hp) / max}%`;
+  }
+
+  fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
+  stats.hidden = !game.dev.stats || game.editing || game.picking;
+  if (stats.hidden || performance.now() - statsAt < 200) return;
+  statsAt = performance.now();
+  let onScreen = 0;
+  for (const z of game.zombies) {
+    const p = worldToScreen(z.gx, z.gy, game.cam, view);
+    if (p.x > -40 && p.x < view.w + 40 && p.y > -60 && p.y < view.h + 40) onScreen++;
+  }
+  const mins = Math.max(game.time, 1) / 60;
+  const smins = Math.max(game.stageT, 1) / 60;
+  const kinds: Record<string, number> = {};
+  for (const z of game.zombies) kinds[z.kind] = (kinds[z.kind] ?? 0) + 1;
+  const lines: [string, string][] = [
+    ['stage', `${game.stage + 1} ${st.type}${game.endless ? ' (endless)' : ''}`],
+    ['stage time', `${fmtTime(game.stageT)} / ${fmtTime(STAGE_LEN)}`],
+    ['run time', fmtTime(game.time)],
+    ['zombies', `${game.zombies.length} alive · ${onScreen} on screen`],
+    ['mix', Object.entries(kinds).map(([k, n]) => `${n}${k[0]}`).join(' ') || '-'],
+  ];
+  if (st.type === 'wave') lines.push(['wave left', String(game.waveLeft)]);
+  for (const z of big.slice(0, 3)) lines.push([`${z.kind} hp`, `${Math.ceil(z.hp)} / ${Math.ceil(z.maxHp)}`]);
+  lines.push(
+    ['kills', `${game.kills} · stage ${game.stageKills}`],
+    ['kills/min', `${(game.kills / mins).toFixed(1)} · stage ${(game.stageKills / smins).toFixed(1)}`],
+    ['peak horde', String(game.peakZombies)],
+    ['damage', `${Math.round(game.damageDealt)} · ${(game.damageDealt / Math.max(game.time, 1)).toFixed(1)}/s`],
+    ['xp', `${Math.round(game.xpGained)} total · ${((game.xpGained / mins)).toFixed(0)}/min`],
+    ['player', `lv ${game.level} · ${Math.ceil(game.hp)}/${game.maxHp} hp`],
+    ['bullets', String(game.bullets.length)],
+    ['gems', String(game.gems.length)],
+    ['fps', fps.toFixed(0)],
+  );
+  const flags = [game.dev.god && 'GOD', game.dev.oneShot && 'ONE-SHOT', game.dev.xpMul > 1 && `XP×${game.dev.xpMul}`].filter(Boolean);
+  if (flags.length) lines.push(['cheats', flags.join(' ')]);
+  stats.textContent = lines.map(([k, v]) => `${k.padEnd(10)} ${v}`).join('\n');
+}
 
 let shownOffer = -1;
 let shownOver = false;
@@ -157,7 +317,7 @@ function syncUi(game: Game): void {
   lv.textContent = String(game.level);
   hpText.textContent = `${Math.max(0, Math.ceil(game.hp))} / ${game.maxHp}`;
   hud.classList.toggle('low', game.hp / game.maxHp < 0.3);
-  hint.textContent = `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own · Space opens the editor`;
+  hint.textContent = `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own · Space opens the editor · \` dev options`;
   const mapname = hud.querySelector('#mapname') as HTMLElement;
   mapname.textContent = levelTitle(game.levelId);
   if (document.activeElement !== zoomInput) zoomInput.value = game.cam.zoom.toFixed(2);
@@ -198,20 +358,21 @@ function syncUi(game: Game): void {
     });
     wrap.append(title, sub, choices);
     modal.replaceChildren(wrap);
-  } else if (!game.offer && !game.over) {
+  } else if (!game.offer && !game.over && !game.cleared) {
     if (!modal.hidden && !shownOver) {
       modal.hidden = true;
       shownOffer = -1;
     }
   }
 
-  if (game.over) modal.hidden = false;
-  if (game.over && !shownOver) {
+  const ended = game.over || game.cleared;
+  if (ended) modal.hidden = false;
+  if (ended && !shownOver) {
     shownOver = true;
     const wrap = document.createElement('div');
-    wrap.className = 'over';
+    wrap.className = game.cleared ? 'over won' : 'over';
     const title = document.createElement('h2');
-    title.textContent = 'You died';
+    title.textContent = game.cleared ? 'Level cleared' : 'You died';
     const t2 = Math.floor(game.time);
     const line = document.createElement('div');
     line.className = 'tally';
@@ -219,6 +380,7 @@ function syncUi(game: Game): void {
       [String(game.kills), 'Kills'],
       [`${Math.floor(t2 / 60)}:${String(t2 % 60).padStart(2, '0')}`, 'Survived'],
       [String(game.level), 'Level'],
+      [game.endless ? 'Endless' : `${game.stage + 1}/${STAGES.length}`, 'Stage'],
     ]) {
       const cell = document.createElement('div');
       const b = document.createElement('b');
@@ -240,11 +402,25 @@ function syncUi(game: Game): void {
     btn.addEventListener('click', () => {
       game.restart();
       shownOver = false;
+      shownStage = -1;
       modal.hidden = true;
     });
     const actions = document.createElement('div');
     actions.className = 'actions';
     actions.append(levels, btn);
+    if (game.cleared) {
+      btn.querySelector('span')!.textContent = 'Play again';
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn primary';
+      more.innerHTML = `${icon.play}<span>Keep going</span>`;
+      more.addEventListener('click', () => {
+        game.keepGoing();
+        shownOver = false;
+        modal.hidden = true;
+      });
+      actions.append(more);
+    }
     wrap.append(title, line, actions);
     modal.replaceChildren(wrap);
   }
@@ -326,6 +502,11 @@ async function boot(): Promise<void> {
     if (game?.editing) onSpace();
     if (game) game.picking = true;
     levelsBtn.hidden = true;
+    devBtn.hidden = true;
+    dev.hidden = true;
+    stats.hidden = true;
+    bossBar.hidden = true;
+    stageBanner.classList.remove('on');
     hud.hidden = true;
     zoomCtl.hidden = true;
     modal.hidden = true;
@@ -500,8 +681,11 @@ async function boot(): Promise<void> {
       game.picking = false;
       shownOffer = -1;
       shownOver = false;
+      shownStage = -1;
+      syncDev(game);
       modal.hidden = true;
       picker.hidden = true;
+      devBtn.hidden = false;
       hud.hidden = false;
       zoomCtl.hidden = false;
       levelsBtn.hidden = false;
@@ -575,9 +759,12 @@ async function boot(): Promise<void> {
       g.fillRect(0, 0, current.w, current.h);
     } else {
       if (!game.picking) editorTick(dt);
+      game.viewW = current.w;
+      game.viewH = current.h;
       game.update(dt);
       drawWorld(g, game, current, editOpts());
       syncUi(game);
+      if (!game.picking) syncStage(game, current, dt);
     }
     requestAnimationFrame(frame);
   };

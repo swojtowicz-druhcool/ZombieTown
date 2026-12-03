@@ -560,9 +560,20 @@ function drawZombie(
   ctx.beginPath();
   ctx.ellipse(0, 2, 12 * s, 6 * s, 0, 0, Math.PI * 2);
   ctx.fill();
+  const big = z.kind === 'elite' || z.kind === 'boss';
+  const rushing = (z.rush ?? 0) > 0;
+  if (big) {
+    const glow = z.kind === 'boss' ? '255,90,60' : '192,92,255';
+    const pulse = 0.35 + 0.2 * Math.sin(now / 180 + z.phase) + (rushing ? 0.3 : 0);
+    ctx.strokeStyle = `rgba(${glow},${pulse})`;
+    ctx.lineWidth = 2.5 * zoom;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 16 * s, 8 * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   const flash = z.hit > 0;
   const cold = (z.slow ?? 0) > 0;
-  const body = cold ? '#7fb7d6' : z.color;
+  const body = cold ? '#7fb7d6' : rushing ? '#8a3fb0' : z.color;
   const skin = cold ? '#cfe9f7' : z.skin;
   ctx.fillStyle = flash ? '#f4f1e4' : body;
   ctx.beginPath();
@@ -572,9 +583,20 @@ function drawZombie(
   ctx.beginPath();
   ctx.arc(0, -28 * s, 7 * s, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#2a1c1c';
+  ctx.fillStyle = big ? (z.kind === 'boss' ? '#ffdf3a' : '#ff3b6b') : '#2a1c1c';
   ctx.fillRect(-3 * s, -30 * s, 2 * s, 2 * s);
   ctx.fillRect(1.5 * s, -30 * s, 2 * s, 2 * s);
+  if (z.kind === 'boss') {
+    ctx.fillStyle = '#e8dcc0';
+    ctx.beginPath();
+    ctx.moveTo(-6 * s, -33 * s);
+    ctx.lineTo(-9 * s, -41 * s);
+    ctx.lineTo(-3 * s, -34.5 * s);
+    ctx.moveTo(6 * s, -33 * s);
+    ctx.lineTo(9 * s, -41 * s);
+    ctx.lineTo(3 * s, -34.5 * s);
+    ctx.fill();
+  }
   const swing = Math.sin(now / 100 + z.phase) * 5 * s;
   ctx.strokeStyle = flash ? '#f4f1e4' : body;
   ctx.lineWidth = 3 * s;
@@ -584,6 +606,14 @@ function drawZombie(
   ctx.moveTo(8 * s, -16 * s);
   ctx.lineTo(14 * s, -6 * s - swing);
   ctx.stroke();
+  if (big || (z.kind === 'brute' && z.hp < z.maxHp)) {
+    const w = (big ? 30 : 18) * s * 0.9;
+    const y = -44 * s;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(-w / 2 - 1, y - 1, w + 2, 5 * zoom + 2);
+    ctx.fillStyle = z.kind === 'boss' ? '#ff5a3c' : z.kind === 'elite' ? '#c05cff' : '#a6ff3d';
+    ctx.fillRect(-w / 2, y, w * Math.max(0, z.hp / z.maxHp), 5 * zoom);
+  }
   ctx.restore();
 }
 
