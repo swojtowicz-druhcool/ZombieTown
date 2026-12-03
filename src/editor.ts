@@ -64,8 +64,14 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   root.hidden = true;
   root.innerHTML = `
     <header>
-      <b>Map editor</b>
-      <div class="help">Space resumes play. Edits save into the selected level.</div>
+      <div class="grip"></div>
+      <div class="ed-title">
+        <b>Map editor</b>
+        <div class="help">Edits save into this level.</div>
+      </div>
+      <button type="button" id="ed-play" class="btn primary" title="Back to the game (Space)">
+        <svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg><span>Play</span>
+      </button>
     </header>
     <div class="scroll">
       <h3>Layers</h3>
@@ -75,6 +81,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
       <h3 id="ed-tool-label">Brush</h3>
       <div class="palette" id="ed-palette"></div>
       <div class="row" id="ed-wall-extra"></div>
+      <h3>Map</h3>
       <div class="row">
         <button type="button" id="ed-col">+ column</button>
         <button type="button" id="ed-row">+ row</button>
@@ -804,6 +811,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   };
 
   (root as HTMLElement & { toggleEdit?: () => void }).toggleEdit = toggle;
+  root.querySelector('#ed-play')?.addEventListener('click', toggle);
 
   return (dt: number) => {
     if (!open) return;

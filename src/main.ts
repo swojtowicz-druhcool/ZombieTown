@@ -4,8 +4,13 @@ import { Game, input, preloadUsed } from './game';
 import type { View } from './iso';
 import { MAP_KINDS, isMapKind } from './generate';
 import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, levelTitle, renameLevel, reorderLevels, type LevelInfo } from './levels';
+import { icon, upgradeIcon } from './icons';
 import { drawWorld, type DrawOpts } from './render';
 import { loadZoom, ZOOM_MAX, ZOOM_MIN } from './zoom';
+import '@fontsource/creepster/400.css';
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/800.css';
 import './style.css';
 
 const phone = document.querySelector('#phone') as HTMLElement;
@@ -17,14 +22,23 @@ const g = ctx;
 const hud = document.createElement('div');
 hud.id = 'hud';
 hud.innerHTML = `
-  <div class="track" id="hp"><span></span></div>
-  <div class="track" id="xp"><span></span></div>
-  <div id="mapname"></div>
-  <div id="stats"></div>
+  <div class="bar-row">
+    <span class="bar-ico hp-ico">${icon.heart}</span>
+    <div class="track" id="hp"><span></span><em></em></div>
+  </div>
+  <div class="bar-row">
+    <span class="lv-badge" id="lv">1</span>
+    <div class="track" id="xp"><span></span></div>
+  </div>
+  <div class="chips">
+    <span class="chip" id="mapname"></span>
+    <span class="chip">${icon.clock}<b id="clock">00:00</b></span>
+    <span class="chip kills">${icon.skull}<b id="kills">0</b></span>
+  </div>
   <div id="hint"></div>`;
 const zoomCtl = document.createElement('label');
 zoomCtl.id = 'zoom';
-zoomCtl.innerHTML = `<span>Zoom</span><input type="range" min="${ZOOM_MIN}" max="${ZOOM_MAX}" step="0.01" value="${loadZoom()}" aria-label="Zoom" />`;
+zoomCtl.innerHTML = `${icon.zoom}<input type="range" min="${ZOOM_MIN}" max="${ZOOM_MAX}" step="0.01" value="${loadZoom()}" aria-label="Zoom" />`;
 const zoomInput = zoomCtl.querySelector('input') as HTMLInputElement;
 const banner = document.createElement('div');
 banner.id = 'banner';
@@ -33,26 +47,39 @@ modal.id = 'modal';
 modal.hidden = true;
 const loading = document.createElement('div');
 loading.id = 'load';
-loading.textContent = 'Loading Dead Town…';
+loading.innerHTML = `
+  <div class="logo">Zombie<span>Town</span></div>
+  <p class="loading-line">Waking the dead<i>.</i><i>.</i><i>.</i></p>`;
 const levelsBtn = document.createElement('button');
 levelsBtn.id = 'levels-btn';
 levelsBtn.type = 'button';
-levelsBtn.textContent = 'Levels';
+levelsBtn.innerHTML = `${icon.map}<span>Levels</span>`;
+levelsBtn.title = 'Levels';
 levelsBtn.hidden = true;
 const picker = document.createElement('div');
 picker.id = 'picker';
 picker.hidden = true;
 picker.innerHTML = `
-  <div class="card-wrap">
-    <h2>Levels</h2>
-    <p class="note">Pick a level.</p>
-    <div class="level-list"></div>
-    <form>
-      <select name="kind" aria-label="Map type"></select>
-      <input name="level" placeholder="New level name" maxlength="40" autocomplete="off" />
-      <button type="submit">Create</button>
+  <div class="fog"></div>
+  <div class="picker-inner">
+    <header class="hero">
+      <div class="logo">Zombie<span>Town</span></div>
+      <p class="tagline">Pick your ground. Hold the line.</p>
+    </header>
+    <section class="panel">
+      <h3>Levels</h3>
+      <div class="level-list"></div>
+    </section>
+    <form class="panel">
+      <h3>${icon.plus} New level</h3>
+      <input type="hidden" name="kind" value="town" />
+      <div class="kinds" role="radiogroup" aria-label="Map type"></div>
+      <div class="create-row">
+        <input name="level" placeholder="Name it…" maxlength="40" autocomplete="off" />
+        <button type="submit" class="btn primary">Create</button>
+      </div>
+      <p class="err" role="alert"></p>
     </form>
-    <p class="err"></p>
   </div>`;
 hud.hidden = true;
 zoomCtl.hidden = true;
@@ -107,15 +134,27 @@ let onSpace = () => {};
 function syncUi(game: Game): void {
   const hp = hud.querySelector('#hp > span') as HTMLElement;
   const xp = hud.querySelector('#xp > span') as HTMLElement;
-  const stats = hud.querySelector('#stats') as HTMLElement;
+  const clock = hud.querySelector('#clock') as HTMLElement;
+  const kills = hud.querySelector('#kills') as HTMLElement;
+  const lv = hud.querySelector('#lv') as HTMLElement;
+  const hpText = hud.querySelector('#hp > em') as HTMLElement;
   const hint = hud.querySelector('#hint') as HTMLElement;
   hp.style.width = `${Math.max(0, (100 * game.hp) / game.maxHp)}%`;
   xp.style.width = `${Math.max(0, Math.min(100, (100 * game.xp) / game.xpNext))}%`;
   const t = Math.floor(game.time);
   const mm = String(Math.floor(t / 60)).padStart(2, '0');
   const ss = String(t % 60).padStart(2, '0');
-  stats.textContent = `Lv ${game.level}   ${mm}:${ss}   ${game.kills} kills`;
-  hint.textContent = 'WASD move · weapons fire on their own · Space pauses into the map editor';
+  clock.textContent = `${mm}:${ss}`;
+  if (kills.textContent !== String(game.kills)) {
+    kills.textContent = String(game.kills);
+    kills.parentElement?.classList.remove('pop');
+    void kills.offsetWidth;
+    kills.parentElement?.classList.add('pop');
+  }
+  lv.textContent = String(game.level);
+  hpText.textContent = `${Math.max(0, Math.ceil(game.hp))} / ${game.maxHp}`;
+  hud.classList.toggle('low', game.hp / game.maxHp < 0.3);
+  hint.textContent = 'WASD to move · guns fire on their own · Space opens the editor';
   const mapname = hud.querySelector('#mapname') as HTMLElement;
   mapname.textContent = levelTitle(game.levelId);
   if (document.activeElement !== zoomInput) zoomInput.value = game.cam.zoom.toFixed(2);
@@ -125,6 +164,7 @@ function syncUi(game: Game): void {
     return;
   }
 
+  phone.classList.toggle('editing', game.editing);
   if (game.editing) {
     modal.hidden = true;
     return;
@@ -135,25 +175,37 @@ function syncUi(game: Game): void {
     shownOver = false;
     modal.hidden = false;
     const wrap = document.createElement('div');
-    wrap.className = 'card-wrap';
+    wrap.className = 'card-wrap levelup';
     const title = document.createElement('h2');
-    title.textContent = `Level ${game.level}`;
+    title.innerHTML = `<small>Level ${game.level}</small>Level up!`;
+    const sub = document.createElement('p');
+    sub.className = 'sub';
+    sub.textContent = 'Choose a perk';
     const choices = document.createElement('div');
     choices.className = 'choices';
-    for (const upgrade of game.offer) {
+    game.offer.forEach((upgrade, i) => {
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.style.setProperty('--i', String(i));
+      const ico = document.createElement('span');
+      ico.className = 'perk-ico';
+      ico.innerHTML = upgradeIcon[upgrade.id] ?? icon.bolt;
+      const text = document.createElement('span');
+      text.className = 'perk-text';
       const name = document.createElement('b');
       name.textContent = upgrade.name;
-      btn.append(name, document.createTextNode(upgrade.desc));
+      const desc = document.createElement('span');
+      desc.textContent = upgrade.desc;
+      text.append(name, desc);
+      btn.append(ico, text);
       btn.addEventListener('click', () => {
         game.choose(upgrade);
         modal.hidden = true;
         shownOffer = -1;
       });
       choices.append(btn);
-    }
-    wrap.append(title, choices);
+    });
+    wrap.append(title, sub, choices);
     modal.replaceChildren(wrap);
   } else if (!game.offer && !game.over) {
     if (!modal.hidden && !shownOver) {
@@ -169,18 +221,40 @@ function syncUi(game: Game): void {
     wrap.className = 'over';
     const title = document.createElement('h2');
     title.textContent = 'You died';
-    const line = document.createElement('p');
     const t2 = Math.floor(game.time);
-    line.textContent = `${game.kills} kills · ${Math.floor(t2 / 60)}m ${t2 % 60}s · level ${game.level}`;
+    const line = document.createElement('div');
+    line.className = 'tally';
+    for (const [value, label] of [
+      [String(game.kills), 'Kills'],
+      [`${Math.floor(t2 / 60)}:${String(t2 % 60).padStart(2, '0')}`, 'Survived'],
+      [String(game.level), 'Level'],
+    ]) {
+      const cell = document.createElement('div');
+      const b = document.createElement('b');
+      b.textContent = value;
+      const span = document.createElement('span');
+      span.textContent = label;
+      cell.append(b, span);
+      line.append(cell);
+    }
+    const levels = document.createElement('button');
+    levels.type = 'button';
+    levels.className = 'btn ghost';
+    levels.innerHTML = `${icon.map}<span>Levels</span>`;
+    levels.addEventListener('click', () => levelsBtn.click());
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.textContent = 'Try again';
+    btn.className = 'btn primary';
+    btn.innerHTML = `${icon.retry}<span>Try again</span>`;
     btn.addEventListener('click', () => {
       game.restart();
       shownOver = false;
       modal.hidden = true;
     });
-    wrap.append(title, line, btn);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    actions.append(levels, btn);
+    wrap.append(title, line, actions);
     modal.replaceChildren(wrap);
   }
 }
@@ -223,9 +297,21 @@ async function boot(): Promise<void> {
       levelList.append(empty);
       return;
     }
+    const iconBtn = (svg: string, label: string, onClick: () => void, cls = '') => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `icon-btn ${cls}`.trim();
+      btn.innerHTML = svg;
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      btn.addEventListener('click', onClick);
+      return btn;
+    };
     levels.forEach((level, index) => {
       const row = document.createElement('div');
       row.className = 'level-row';
+      row.style.setProperty('--i', String(index));
+      if (game?.levelId === level.id) row.classList.add('current');
       const play = document.createElement('button');
       play.type = 'button';
       play.className = 'play slot';
@@ -235,38 +321,23 @@ async function boot(): Promise<void> {
       const title = document.createElement('span');
       title.className = 'title';
       title.textContent = level.title;
-      play.append(num, title);
+      const go = document.createElement('span');
+      go.className = 'go';
+      go.innerHTML = icon.play;
+      play.append(num, title, go);
       play.addEventListener('click', () => void enterLevel(level.id));
 
-      const up = document.createElement('button');
-      up.type = 'button';
-      up.className = 'mini';
-      up.textContent = '↑';
-      up.title = 'Move up';
+      const up = iconBtn(icon.up, 'Move up', () => void moveLevel(levels, index, index - 1));
       up.disabled = index === 0;
-      up.addEventListener('click', () => void moveLevel(levels, index, index - 1));
-
-      const down = document.createElement('button');
-      down.type = 'button';
-      down.className = 'mini';
-      down.textContent = '↓';
-      down.title = 'Move down';
+      const down = iconBtn(icon.down, 'Move down', () => void moveLevel(levels, index, index + 1));
       down.disabled = index === levels.length - 1;
-      down.addEventListener('click', () => void moveLevel(levels, index, index + 1));
+      const rename = iconBtn(icon.edit, 'Rename', () => startRename(play, level, index + 1));
+      const remove = iconBtn(icon.trash, 'Delete', () => void removeLevel(level), 'danger');
 
-      const rename = document.createElement('button');
-      rename.type = 'button';
-      rename.className = 'mini rename';
-      rename.textContent = 'Rename';
-      rename.addEventListener('click', () => startRename(play, level, index + 1));
-
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'mini rename';
-      remove.textContent = 'Delete';
-      remove.addEventListener('click', () => void removeLevel(level));
-
-      row.append(play, up, down, rename, remove);
+      const tools = document.createElement('div');
+      tools.className = 'row-tools';
+      tools.append(up, down, rename, remove);
+      row.append(play, tools);
       levelList.append(row);
     });
   };
@@ -289,7 +360,7 @@ async function boot(): Promise<void> {
   const startRename = (play: HTMLButtonElement, level: LevelInfo, number: number) => {
     if (play.parentElement?.querySelector('input')) return;
     const editor = document.createElement('div');
-    editor.className = 'play slot';
+    editor.className = 'play slot renaming';
     const num = document.createElement('span');
     num.className = 'num';
     num.textContent = String(number);
@@ -388,14 +459,27 @@ async function boot(): Promise<void> {
   };
 
   const kindSelect = levelForm.elements.namedItem('kind');
-  if (kindSelect instanceof HTMLSelectElement) {
-    for (const kind of MAP_KINDS) {
-      const option = document.createElement('option');
-      option.value = kind.id;
-      option.textContent = kind.label;
-      kindSelect.append(option);
+  const kindChips = levelForm.querySelector('.kinds') as HTMLElement;
+  for (const kind of MAP_KINDS) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'kind';
+    chip.setAttribute('role', 'radio');
+    chip.dataset.kind = kind.id;
+    chip.textContent = kind.label;
+    chip.addEventListener('click', () => {
+      if (kindSelect instanceof HTMLInputElement) kindSelect.value = kind.id;
+      kindChips.querySelectorAll<HTMLElement>('.kind').forEach((other) => {
+        const on = other === chip;
+        other.classList.toggle('on', on);
+        other.setAttribute('aria-checked', String(on));
+      });
+    });
+    if (kind.id === 'town') {
+      chip.classList.add('on');
+      chip.setAttribute('aria-checked', 'true');
     }
-    kindSelect.value = 'town';
+    kindChips.append(chip);
   }
 
   levelForm.addEventListener('submit', (ev) => {
@@ -403,7 +487,7 @@ async function boot(): Promise<void> {
     const inputEl = levelForm.elements.namedItem('level');
     const raw = inputEl instanceof HTMLInputElement ? inputEl.value : '';
     const id = levelIdFromName(raw);
-    const kindValue = kindSelect instanceof HTMLSelectElement ? kindSelect.value : 'town';
+    const kindValue = kindSelect instanceof HTMLInputElement ? kindSelect.value : 'town';
     const kind = isMapKind(kindValue) ? kindValue : 'town';
     if (!id) {
       levelError.textContent = 'Use a short name with letters or numbers.';
