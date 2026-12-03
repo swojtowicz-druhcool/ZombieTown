@@ -38,7 +38,7 @@ export const PERKS: Perk[] = [
   { id: 'damage', branch: 'fire', tier: 1, icon: 'bullet', name: 'Hollow points', max: 5, desc: '+1 bullet damage' },
   { id: 'crit', branch: 'fire', tier: 2, icon: 'crit', name: 'Crit rounds', max: 3, req: [['damage', 1]], desc: '+10% chance for double damage' },
   { id: 'pierce', branch: 'fire', tier: 2, icon: 'pierce', name: 'Piercing', max: 2, req: [['damage', 2]], desc: 'Bullets pass through 1 more zombie' },
-  { id: 'explode', branch: 'fire', tier: 3, icon: 'burst', name: 'Explosive rounds', max: 2, req: [['crit', 1], ['pierce', 1]], desc: 'Hits burst for half damage nearby; rank 2 is wider' },
+  { id: 'explode', branch: 'fire', tier: 3, icon: 'burst', name: 'Explosive rounds', max: 2, req: [['crit', 1], ['pierce', 1]], desc: 'Hits burst for a third of their damage nearby; rank 2 is wider' },
   { id: 'exec', branch: 'fire', tier: 4, icon: 'skull', name: 'Executioner', max: 1, capstone: true, req: [['explode', 2]], desc: 'Hits kill zombies under 15% health; executed brutes drop double xp' },
 
   { id: 'rate', branch: 'gun', tier: 1, icon: 'trigger', name: 'Trigger job', max: 5, desc: 'Shoot 16% more often' },
@@ -50,9 +50,9 @@ export const PERKS: Perk[] = [
 
   { id: 'hp', branch: 'surv', tier: 1, icon: 'medkit', name: 'Field dressing', max: 5, desc: '+30 max health and heal 30' },
   { id: 'vital', branch: 'surv', tier: 1, icon: 'syringe', name: 'Adrenaline', max: Infinity, desc: 'Heal 35 health' },
-  { id: 'regen', branch: 'surv', tier: 2, icon: 'regen', name: 'Regeneration', max: 3, req: [['hp', 1]], desc: 'Heal 1 health per second' },
+  { id: 'regen', branch: 'surv', tier: 2, icon: 'regen', name: 'Regeneration', max: 3, req: [['hp', 1]], desc: 'Heal 2 health per second' },
   { id: 'skin', branch: 'surv', tier: 2, icon: 'shield', name: 'Thick skin', max: 3, req: [['hp', 2]], desc: 'Take 15% less damage from zombies' },
-  { id: 'leech', branch: 'surv', tier: 3, icon: 'drop', name: 'Lifesteal', max: 2, req: [['regen', 2]], desc: 'Heal 1 health per kill' },
+  { id: 'leech', branch: 'surv', tier: 3, icon: 'drop', name: 'Lifesteal', max: 2, req: [['regen', 2]], desc: 'Heal 2 health per kill' },
   { id: 'hazmat', branch: 'surv', tier: 3, icon: 'hazard', name: 'Hazmat', max: 1, req: [['skin', 1]], desc: 'Hazards no longer hurt you' },
   { id: 'wind', branch: 'surv', tier: 4, icon: 'wind', name: 'Second wind', max: 1, capstone: true, req: [['leech', 1], ['hazmat', 1]], desc: 'Once per run, a killing blow leaves you at half health and throws zombies back' },
 
