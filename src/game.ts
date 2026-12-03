@@ -1,5 +1,5 @@
 import { assetUrl, catalog, decalUrl, fxUrl, groundUrl, loadImage } from './catalog';
-import { gridToWorld, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
+import { gridToWorld, groundDist, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
 import { groundTile } from './mapdata';
 import { emptyIndex, fits, inHazard, indexMap, type MapIndex } from './mapdata';
 import { rollOffer, type Perk, type Ranks } from './perks';
@@ -178,7 +178,7 @@ const U = TW / 128;
 const BULLET_SPEED = 740 * U;
 const BASE_RANGE = 320 * U;
 const BASE_SPEED = 220 * U;
-/** The range circle fills this much of the view's shorter side. */
+/** The range ellipse fills this much of the view (its width, or twice its height). */
 const RANGE_FIT = 0.95;
 
 export class Game {
@@ -501,10 +501,10 @@ export class Game {
     this.cam.zoom += (this.fitZoom - this.cam.zoom) * k;
   }
 
-  /** Zoom that just fits the attack range circle in the view, so it grows with the range. */
+  /** Zoom that just fits the attack range ellipse (range wide, range/2 tall) in the view, so it grows with the range. */
   get fitZoom(): number {
-    const half = Math.min(this.viewW, this.viewH) / 2;
-    return Math.max(0.05, (half * RANGE_FIT) / this.range);
+    const fit = Math.min(this.viewW / 2, this.viewH);
+    return Math.max(0.05, (fit * RANGE_FIT) / this.range);
   }
 
   setZoom(value: number): void {
@@ -656,12 +656,14 @@ export class Game {
     this.rings.push({ gx: at.gx, gy: at.gy, t0: performance.now(), life, r, color });
   }
 
-  private nearest(from: Actor, maxD: number, skip?: Zombie[]): Zombie | null {
+  /** Nearest live zombie within maxD; `ground` measures across the iso ground, as the range ellipse does. */
+  private nearest(from: Actor, maxD: number, skip?: Zombie[], ground = false): Zombie | null {
     let best: Zombie | null = null;
     let bestD = maxD;
+    const dist = ground ? groundDist : screenDist;
     for (const z of this.zombies) {
       if (z.hp <= 0 || skip?.includes(z)) continue;
-      const d = screenDist(z.gx, z.gy, from.gx, from.gy);
+      const d = dist(z.gx, z.gy, from.gx, from.gy);
       if (d < bestD) {
         best = z;
         bestD = d;
@@ -702,7 +704,7 @@ export class Game {
 
   private shoot(dt: number): void {
     this.fireCd -= dt;
-    const best = this.nearest(this.player, this.range);
+    const best = this.nearest(this.player, this.range, undefined, true);
     if (!best) {
       this.aim = null;
       return;
@@ -765,7 +767,7 @@ export class Game {
     for (const t of this.turrets) {
       t.life -= dt;
       t.cd -= dt;
-      const z = this.nearest(t, this.range);
+      const z = this.nearest(t, this.range, undefined, true);
       if (!z) continue;
       t.aim = this.angleTo(t, z);
       if (t.cd <= 0) {
