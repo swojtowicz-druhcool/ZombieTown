@@ -1,10 +1,22 @@
-import { assetUrl, catalog, decalUrl, groundUrl, TERRAINS } from './catalog';
+import { assetUrl, catalog, decalUrl, groundUrl, RES, terrainNames } from './catalog';
 import type { Game } from './game';
 import { input } from './game';
 import { screenToGrid, type View } from './iso';
-import { growMap, objectAt, paintCell, placementOk, wallSpriteName } from './mapdata';
+import { cellCorners, growMap, objectAt, paintCell, placementOk, vert, wallSpriteName } from './mapdata';
 import type { DrawOpts, Ghost } from './render';
+import { buildTileIndex, sharedEdgeAgrees, type EdgeDir } from './terrain';
+import { terrainCacheStats, terrainEntry } from './terrainDraw';
 import type { LayerId, ObjCat, TownMap, Wall, WallType } from './types';
+
+type EditTool = 'brush' | 'line' | 'rect' | 'fill' | 'pick';
+
+const TOOLS: { id: EditTool; label: string; key: string }[] = [
+  { id: 'brush', label: 'Brush', key: 'B' },
+  { id: 'line', label: 'Line', key: 'L' },
+  { id: 'rect', label: 'Area', key: 'R' },
+  { id: 'fill', label: 'Fill', key: 'F' },
+  { id: 'pick', label: 'Pick', key: 'I' },
+];
 
 const LAYERS: { id: LayerId; label: string }[] = [
   { id: 'ground', label: 'Ground' },
@@ -21,8 +33,10 @@ export const editorDraw: DrawOpts & { active: boolean } = {
   active: false,
   hidden: new Set(),
   showGrid: false,
+  debugTerrain: false,
   hover: null,
   ghost: null,
+  preview: null,
 };
 
 export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () => View): (dt: number) => void {
@@ -40,6 +54,10 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   let panning = false;
   let strokeBefore = '';
   let saveTimer = 0;
+  let tool: EditTool = 'brush';
+  let shapeAnchor: { cx: number; cy: number } | null = null;
+  let gridOn = true;
+  let debugOn = false;
 
   const root = document.createElement('aside');
   root.id = 'editor';
@@ -47,11 +65,13 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   root.innerHTML = `
     <header>
       <b>Map editor</b>
-      <div class="help">Space resumes play. Edits save into maps/town.json.</div>
+      <div class="help">Space resumes play. Edits save into the selected level.</div>
     </header>
     <div class="scroll">
       <h3>Layers</h3>
       <div class="layers" id="ed-layers"></div>
+      <h3>Tools</h3>
+      <div class="row" id="ed-tools"></div>
       <h3 id="ed-tool-label">Brush</h3>
       <div class="palette" id="ed-palette"></div>
       <div class="row" id="ed-wall-extra"></div>
@@ -60,11 +80,14 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
         <button type="button" id="ed-row">+ row</button>
         <button type="button" id="ed-undo">Undo</button>
         <button type="button" id="ed-redo">Redo</button>
+        <button type="button" id="ed-grid">Grid</button>
+        <button type="button" id="ed-debug">Terrain debug</button>
       </div>
       <p class="status" id="ed-status">Ready</p>
-      <p class="help">Left click paints the active layer. Right click erases it. Drag to paint ground, roads, and barricades. Middle mouse or WASD pans. Wheel zooms. Keys 1–9 pick a brush. Ctrl+Z undoes.</p>
+      <p class="help">Brush drags. Line and Area drag, then release. Fill replaces a connected patch. Pick samples a cell (Alt-click does this from any tool). Right click erases. Middle mouse or WASD pans. Wheel zooms. Keys 1–9 pick a brush. B, L, R, F, and I select tools. G toggles the grid. F3 toggles terrain debug. Ctrl+Z undoes.</p>
     </div>`;
-  document.body.appendChild(root);
+  const phone = document.querySelector('#phone');
+  (phone ?? document.body).appendChild(root);
 
   const layersEl = root.querySelector('#ed-layers') as HTMLElement;
   const paletteEl = root.querySelector('#ed-palette') as HTMLElement;
@@ -84,17 +107,17 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   const persist = async () => {
     const body = JSON.stringify(game.map);
     try {
-      localStorage.setItem('zombietown-map', body);
+      localStorage.setItem(`zombietown-map:${game.levelId}`, body);
     } catch {
       /* ignore quota */
     }
     try {
-      const res = await fetch('/__map', {
+      const res = await fetch(`/__map?id=${encodeURIComponent(game.levelId)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,
       });
-      setStatus(res.ok ? 'Saved to maps/town.json' : 'Saved in this browser only');
+      setStatus(res.ok ? `Saved to maps/${game.levelId}.json` : 'Saved in this browser only');
     } catch {
       setStatus('Saved in this browser only');
     }
@@ -127,10 +150,11 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     scheduleSave();
   };
 
-  const thumb = (url: string, label: string, selected: boolean, onPick: () => void) => {
+  const thumb = (url: string, label: string, selected: boolean, onPick: () => void, tile = false) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = selected ? 'sel' : '';
+    if (tile) btn.classList.add('tile');
     btn.style.backgroundImage = `url("${url}")`;
     btn.title = label;
     const span = document.createElement('span');
@@ -181,18 +205,41 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     }
   };
 
+  const shapesOk = () => layer !== 'decals';
+
+  const setTool = (next: EditTool) => {
+    if (!shapesOk() && next !== 'brush' && next !== 'pick') return;
+    tool = next;
+    renderTools();
+  };
+
+  const renderTools = () => {
+    const host = root.querySelector('#ed-tools') as HTMLElement;
+    host.replaceChildren();
+    for (const item of TOOLS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = item.label;
+      btn.title = `${item.label} (${item.key})`;
+      btn.className = tool === item.id ? 'on' : '';
+      btn.disabled = !shapesOk() && item.id !== 'brush' && item.id !== 'pick';
+      btn.addEventListener('click', () => setTool(item.id));
+      host.append(btn);
+    }
+  };
+
   const renderPalette = () => {
     paletteEl.replaceChildren();
     wallExtra.replaceChildren();
-    const add = (name: string, url: string, label: string) => {
-      const btn = thumb(url, label, piece === name, () => selectPiece(name));
+    const add = (name: string, url: string, label: string, tile = false) => {
+      const btn = thumb(url, label, piece === name, () => selectPiece(name), tile);
       btn.dataset.name = name;
       paletteEl.append(btn);
     };
     if (layer === 'ground') {
       toolLabel.textContent = 'Terrain';
       piece = terrain;
-      for (const name of TERRAINS) add(name, groundUrl(name), name);
+      for (const name of terrainNames()) add(name, groundUrl(name), name, true);
     } else if (layer === 'roads' || layer === 'decals') {
       toolLabel.textContent = layer === 'roads' ? 'Road marks' : 'Decals';
       const want = layer === 'roads' ? 'road_marking' : 'decal';
@@ -200,12 +247,12 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
         .filter(([, def]) => def.kind === want)
         .map(([name]) => name);
       if (!names.includes(piece)) piece = names[0] ?? '';
-      for (const name of names) add(name, decalUrl(name), name.replace(/^decal_|^road_/, ''));
+      for (const name of names) add(name, decalUrl(name), name.replace(/^decal_|^road_/, ''), layer === 'roads');
     } else if (layer === 'barricades') {
       toolLabel.textContent = 'Barricades';
       piece = wallType;
       for (const name of ['plank', 'sand', 'chain'] as WallType[]) {
-        add(name, assetUrl('barricades', `@128/${name}_ew.png`), name);
+        add(name, assetUrl('barricades', `${RES}/${name}_ew.png`), name);
       }
       for (const [id, label] of [
         ['', 'Wall'],
@@ -234,6 +281,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
         add(name, assetUrl(cat, def.file), name);
       }
     }
+    renderTools();
   };
 
   renderLayers();
@@ -313,6 +361,176 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     map.objects.push({ cat, name: piece, gx: cx, gy: cy });
   };
 
+  const inMap = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < game.map.cols && cy < game.map.rows;
+
+  const lineCells = (x0: number, y0: number, x1: number, y1: number) => {
+    const cells: { cx: number; cy: number }[] = [];
+    let x = x0;
+    let y = y0;
+    const dx = Math.abs(x1 - x0);
+    const dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    for (let guard = 0; guard < 4000; guard++) {
+      if (inMap(x, y)) cells.push({ cx: x, cy: y });
+      if (x === x1 && y === y1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) {
+        err -= dy;
+        x += sx;
+      }
+      if (e2 < dx) {
+        err += dx;
+        y += sy;
+      }
+    }
+    return cells;
+  };
+
+  const rectCells = (x0: number, y0: number, x1: number, y1: number) => {
+    const cells: { cx: number; cy: number }[] = [];
+    const xMin = Math.min(x0, x1);
+    const xMax = Math.max(x0, x1);
+    const yMin = Math.min(y0, y1);
+    const yMax = Math.max(y0, y1);
+    for (let x = xMin; x <= xMax; x++) {
+      for (let y = yMin; y <= yMax; y++) {
+        if (inMap(x, y)) cells.push({ cx: x, cy: y });
+      }
+    }
+    return cells;
+  };
+
+  const groundKey = (cx: number, cy: number) => {
+    const n = vert(game.map, cx, cy);
+    const e = vert(game.map, cx + 1, cy);
+    const s = vert(game.map, cx + 1, cy + 1);
+    const w = vert(game.map, cx, cy + 1);
+    return n === e && e === s && s === w ? n : `mix:${cx},${cy}`;
+  };
+
+  const neighbors = (cx: number, cy: number) => [
+    [cx + 1, cy],
+    [cx - 1, cy],
+    [cx, cy + 1],
+    [cx, cy - 1],
+  ];
+
+  const region = (cx: number, cy: number): { cx: number; cy: number }[] => {
+    if (!inMap(cx, cy)) return [];
+    const map = game.map;
+    if (layer === 'ground') {
+      const target = groundKey(cx, cy);
+      return walk(cx, cy, (x, y) => groundKey(x, y) === target);
+    }
+    if (layer === 'roads') {
+      const mark = map.marks.find((item) => item.gx === cx && item.gy === cy);
+      if (!mark) return [{ cx, cy }];
+      return walk(cx, cy, (x, y) => map.marks.some((item) => item.gx === x && item.gy === y && item.name === mark.name));
+    }
+    if (layer === 'barricades') {
+      const wall = map.walls.find((item) => item.gx === cx && item.gy === cy);
+      if (!wall) return [{ cx, cy }];
+      return walk(cx, cy, (x, y) => map.walls.some((item) => item.gx === x && item.gy === y && item.type === wall.type));
+    }
+    const cat = layer as ObjCat;
+    const start = objectAt(map, cx, cy, cat);
+    if (start < 0) return [{ cx, cy }];
+    const name = map.objects[start]?.name;
+    return walk(cx, cy, (x, y) => {
+      const index = objectAt(map, x, y, cat);
+      return index >= 0 && map.objects[index]?.name === name;
+    });
+  };
+
+  const walk = (cx: number, cy: number, match: (x: number, y: number) => boolean) => {
+    const cells: { cx: number; cy: number }[] = [];
+    const seen = new Set<string>();
+    const stack = [[cx, cy]];
+    while (stack.length && cells.length < 8000) {
+      const next = stack.pop();
+      if (!next) break;
+      const [x, y] = next;
+      const key = `${x},${y}`;
+      if (seen.has(key) || !inMap(x, y) || !match(x, y)) continue;
+      seen.add(key);
+      cells.push({ cx: x, cy: y });
+      stack.push(...neighbors(x, y));
+    }
+    return cells;
+  };
+
+  const applyRegion = (cells: { cx: number; cy: number }[]) => {
+    if (layer !== 'buildings' && layer !== 'props' && layer !== 'vehicles' && layer !== 'camp') {
+      for (const cell of cells) paintAt(cell.cx, cell.cy, true);
+      return;
+    }
+    const cat = layer as ObjCat;
+    const indexes = new Set<number>();
+    for (const cell of cells) {
+      const index = objectAt(game.map, cell.cx, cell.cy, cat);
+      if (index >= 0) indexes.add(index);
+    }
+    if (indexes.size === 0) {
+      const first = cells[0];
+      if (first && !erasing) paintAt(first.cx, first.cy, false);
+      return;
+    }
+    const origins = [...indexes].map((index) => {
+      const obj = game.map.objects[index];
+      return obj ? { gx: obj.gx, gy: obj.gy } : null;
+    }).filter((item): item is { gx: number; gy: number } => item !== null);
+    for (const index of [...indexes].sort((a, b) => b - a)) game.map.objects.splice(index, 1);
+    if (erasing || !piece) return;
+    for (const origin of origins) {
+      if (placementOk(game.map, cat, piece, origin.gx, origin.gy)) {
+        game.map.objects.push({ cat, name: piece, gx: origin.gx, gy: origin.gy });
+      }
+    }
+  };
+
+  const pickAt = (cx: number, cy: number) => {
+    const map = game.map;
+    if (!inMap(cx, cy)) return;
+    if (layer === 'ground') {
+      const key = groundKey(cx, cy);
+      const name = key.startsWith('mix:') ? vert(map, cx, cy) : key;
+      terrain = name;
+      piece = name;
+      renderPalette();
+      return;
+    }
+    if (layer === 'roads' || layer === 'decals') {
+      const found = layer === 'roads'
+        ? map.marks.find((item) => item.gx === cx && item.gy === cy)
+        : map.decals.reduce<{ name: string; dist: number } | null>((best, item) => {
+          const dist = Math.hypot(item.gx - cx, item.gy - cy);
+          if (dist > 0.7 || (best && dist >= best.dist)) return best;
+          return { name: item.name, dist };
+        }, null);
+      if (found) {
+        piece = found.name;
+        renderPalette();
+      }
+      return;
+    }
+    if (layer === 'barricades') {
+      const wall = map.walls.find((item) => item.gx === cx && item.gy === cy);
+      if (!wall) return;
+      wallType = wall.type;
+      piece = wall.type;
+      gate = wall.type === 'sand' ? null : wall.gate;
+      renderPalette();
+      return;
+    }
+    const index = objectAt(map, cx, cy, layer as ObjCat);
+    const obj = index >= 0 ? map.objects[index] : null;
+    if (!obj) return;
+    piece = obj.name;
+    renderPalette();
+  };
+
   const pointerPos = (ev: PointerEvent) => {
     const rect = canvas.getBoundingClientRect();
     const sx = ev.clientX - rect.left;
@@ -350,7 +568,31 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     }
     editorDraw.ghost = ghost;
     const banner = document.getElementById('banner');
-    if (banner) banner.textContent = `Editing ${layer} · ${cx}, ${cy} · Space to play`;
+    if (banner) banner.textContent = `Editing ${layer} · ${tool} · ${cx}, ${cy}${groundBanner(cx, cy)} · Space to play`;
+  };
+
+  const groundBanner = (cx: number, cy: number) => {
+    if (layer !== 'ground' || !inMap(cx, cy)) return '';
+    const corners = cellCorners(game.map, cx, cy);
+    const entry = terrainEntry(corners, false);
+    const mode = entry ? `${entry.mode}${entry.fallback ? ' fallback' : ''}` : 'pending';
+    if (!debugOn) return ` · ${corners.join(' ')} · ${mode}`;
+    const index = buildTileIndex(catalog.pairs, catalog.tiles);
+    const shifts: Record<EdgeDir, [number, number]> = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
+    let fault = '';
+    if (entry?.mode === 'composite') {
+      for (const dir of Object.keys(shifts) as EdgeDir[]) {
+        const [dx, dy] = shifts[dir];
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (!inMap(nx, ny)) continue;
+        const neighbor = cellCorners(game.map, nx, ny);
+        if (terrainEntry(neighbor, false)?.mode !== 'composite') continue;
+        if (!sharedEdgeAgrees(corners, dir, neighbor, index.order)) fault = ` · edge ${dir} mismatch`;
+      }
+    }
+    const cache = terrainCacheStats();
+    return ` · ${corners.join(' ')} · ${mode} · ${entry?.detail ?? 'pending'}${fault || ' · edges ok'} · cache ${cache.entries} hit ${cache.hits} gen ${cache.composites} art ${cache.authored} fallback ${cache.fallbacks}`;
   };
 
   canvas.addEventListener('pointerdown', (ev) => {
@@ -365,12 +607,34 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     const p = pointerPos(ev);
     painting = ev.button === 0;
     erasing = ev.button === 2;
-    strokeBefore = JSON.stringify(game.map);
     if (layer === 'ground') terrain = piece || terrain;
     if (layer === 'barricades' && (piece === 'plank' || piece === 'sand' || piece === 'chain')) wallType = piece;
+    if (ev.altKey || tool === 'pick') {
+      pickAt(p.cx, p.cy);
+      if (tool === 'pick') setTool('brush');
+      painting = false;
+      erasing = false;
+      return;
+    }
+    if ((tool === 'line' || tool === 'rect') && shapesOk()) {
+      strokeBefore = JSON.stringify(game.map);
+      shapeAnchor = { cx: p.cx, cy: p.cy };
+      editorDraw.preview = inMap(p.cx, p.cy) ? [{ cx: p.cx, cy: p.cy }] : [];
+      canvas.setPointerCapture(ev.pointerId);
+      return;
+    }
+    if (tool === 'fill' && shapesOk()) {
+      strokeBefore = JSON.stringify(game.map);
+      applyRegion(region(p.cx, p.cy));
+      finishStroke();
+      painting = false;
+      erasing = false;
+      editorDraw.preview = null;
+      return;
+    }
+    strokeBefore = JSON.stringify(game.map);
     paintAt(p.gx, p.gy, false);
     canvas.dataset.cell = `${p.cx},${p.cy}`;
-    painting = ev.button === 0;
     canvas.setPointerCapture(ev.pointerId);
   });
 
@@ -382,7 +646,19 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
       return;
     }
     const p = pointerPos(ev);
+    if (shapeAnchor && (tool === 'line' || tool === 'rect')) {
+      updateGhost(p.gx, p.gy);
+      editorDraw.preview = tool === 'line'
+        ? lineCells(shapeAnchor.cx, shapeAnchor.cy, p.cx, p.cy)
+        : rectCells(shapeAnchor.cx, shapeAnchor.cy, p.cx, p.cy);
+      return;
+    }
     updateGhost(p.gx, p.gy);
+    if (tool === 'fill' && shapesOk() && !strokeBefore) {
+      editorDraw.preview = region(p.cx, p.cy);
+    } else if (!shapeAnchor) {
+      editorDraw.preview = null;
+    }
     if (!strokeBefore || (!painting && !erasing)) return;
     if (layer === 'decals') {
       if (erasing) paintAt(p.gx, p.gy, true);
@@ -399,8 +675,14 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     }
   });
 
-  const endPointer = () => {
+  const endPointer = (ev: PointerEvent) => {
     if (!open) return;
+    if (shapeAnchor && ev.type === 'pointerup') {
+      const cells = editorDraw.preview ?? [];
+      for (const cell of cells) paintAt(cell.cx, cell.cy, true);
+    }
+    shapeAnchor = null;
+    editorDraw.preview = tool === 'fill' && shapesOk() ? editorDraw.preview : null;
     panning = false;
     painting = false;
     erasing = false;
@@ -423,11 +705,29 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     const worldX = (sx - view.w / 2) / game.cam.zoom + game.cam.x;
     const worldY = (sy - view.h / 2) / game.cam.zoom + game.cam.y;
     const factor = ev.deltaY < 0 ? 1.1 : 1 / 1.1;
-    game.cam.zoom = Math.min(2.4, Math.max(0.4, game.cam.zoom * factor));
+    game.setZoom(game.cam.zoom * factor);
     game.cam.x = worldX - (sx - view.w / 2) / game.cam.zoom;
     game.cam.y = worldY - (sy - view.h / 2) / game.cam.zoom;
   }, { passive: false });
 
+  const syncViewToggles = () => {
+    editorDraw.showGrid = open && gridOn;
+    editorDraw.debugTerrain = open && debugOn;
+    const gridBtn = root.querySelector('#ed-grid');
+    const debugBtn = root.querySelector('#ed-debug');
+    if (gridBtn) gridBtn.textContent = gridOn ? 'Grid on' : 'Grid off';
+    if (debugBtn) debugBtn.textContent = debugOn ? 'Debug on' : 'Terrain debug';
+  };
+  syncViewToggles();
+
+  root.querySelector('#ed-grid')?.addEventListener('click', () => {
+    gridOn = !gridOn;
+    syncViewToggles();
+  });
+  root.querySelector('#ed-debug')?.addEventListener('click', () => {
+    debugOn = !debugOn;
+    syncViewToggles();
+  });
   root.querySelector('#ed-undo')?.addEventListener('click', undoOnce);
   root.querySelector('#ed-redo')?.addEventListener('click', redoOnce);
   root.querySelector('#ed-col')?.addEventListener('click', () => {
@@ -459,6 +759,23 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     } else if (ev.code === 'KeyS' && (ev.ctrlKey || ev.metaKey)) {
       ev.preventDefault();
       void persist();
+    } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyB') {
+      setTool('brush');
+    } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyL') {
+      setTool('line');
+    } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyR') {
+      setTool('rect');
+    } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyF') {
+      setTool('fill');
+    } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyI') {
+      setTool('pick');
+    } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyG') {
+      gridOn = !gridOn;
+      syncViewToggles();
+    } else if (ev.code === 'F3') {
+      ev.preventDefault();
+      debugOn = !debugOn;
+      syncViewToggles();
     } else if (/^Digit[1-9]$/.test(ev.code)) {
       const index = Number(ev.code.slice(5)) - 1;
       const buttons = Array.from(paletteEl.querySelectorAll('button'));
@@ -473,10 +790,12 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     game.editing = open;
     root.hidden = !open;
     editorDraw.active = open;
-    editorDraw.showGrid = open;
+    syncViewToggles();
     if (!open) {
       editorDraw.hover = null;
       editorDraw.ghost = null;
+      editorDraw.preview = null;
+      shapeAnchor = null;
       finishStroke();
     }
     const banner = document.getElementById('banner');
