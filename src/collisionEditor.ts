@@ -10,6 +10,7 @@ import {
   type CollisionBox,
   type CollisionCat,
 } from './collision';
+import { guessBox } from './collisionGuess';
 import { gridToWorld, worldToGrid } from './iso';
 import type { SpriteDef } from './types';
 
@@ -96,6 +97,7 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
           <div class="row coll-bar">
             <select id="coll-snap" aria-label="Snap"></select>
             <button type="button" id="coll-del" title="Delete the selected box (Delete)">Delete box</button>
+            <button type="button" id="coll-guess" title="Guess a box from the sprite, then tweak it (G)">Guess</button>
             <button type="button" id="coll-foot" title="Block the whole footprint (the default)">Footprint</button>
             <button type="button" id="coll-none" title="Nothing blocks: actors walk through">No collision</button>
             <button type="button" id="coll-copy" title="Copy these boxes (Ctrl+C)">Copy</button>
@@ -104,7 +106,7 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
             <button type="button" id="coll-ghost" title="Fade the sprite to see the ground">Fade sprite</button>
           </div>
           <p class="status" id="coll-status"></p>
-          <p class="help">Drag on empty ground to draw a box. Drag a box to move it, or a corner to resize. Right click or Delete removes a box. Shift turns snapping off while dragging. The ring at the cursor is the player's size. Mirrored pieces use the same boxes turned to match. Pieces with no boxes drawn block their whole footprint (the dashed outline); drawing the first box replaces that default.</p>
+          <p class="help">Drag on empty ground to draw a box. Drag a box to move it, or a corner to resize. Right click or Delete removes a box. Shift turns snapping off while dragging. Guess (G) fits one box to the sprite: its front edges are read from the image, the back edges assume the piece sits centred in its footprint. The ring at the cursor is the player's size. Mirrored pieces use the same boxes turned to match. Pieces with no boxes drawn block their whole footprint (the dashed outline); drawing the first box replaces that default.</p>
         </div>
       </div>
     </div>`;
@@ -591,6 +593,24 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
     setBoxes(clipboard.map((b) => ({ ...b })));
   };
 
+  const guess = () => {
+    const def = spriteDef(cat, name);
+    const img = def ? image(assetUrl(cat, def.file)) : null;
+    if (!def || !img) {
+      setStatus('The sprite has not loaded yet');
+      return;
+    }
+    const box = guessBox(def, img, SNAPS[snapIndex]?.step ?? 0, MARGIN);
+    if (!box) {
+      setStatus('Could not find where this sprite meets the ground');
+      return;
+    }
+    setBoxes([box]);
+    sel = 0;
+    syncFields();
+  };
+
+  root.querySelector('#coll-guess')?.addEventListener('click', guess);
   root.querySelector('#coll-del')?.addEventListener('click', deleteSelected);
   root.querySelector('#coll-foot')?.addEventListener('click', () => setBoxes(undefined));
   root.querySelector('#coll-none')?.addEventListener('click', () => setBoxes([]));
@@ -630,6 +650,8 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
         copy();
       } else if (mod && ev.code === 'KeyV') {
         paste();
+      } else if (!mod && ev.code === 'KeyG') {
+        guess();
       } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
         ev.preventDefault();
         deleteSelected();
