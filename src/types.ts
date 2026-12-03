@@ -19,6 +19,8 @@ export interface MapObject {
   name: string;
   gx: number;
   gy: number;
+  /** Mirrored left-right. In this iso view that turns a north–south piece to face west–east. */
+  flip?: boolean;
 }
 
 export interface Wall {
@@ -32,12 +34,16 @@ export interface Mark {
   name: string;
   gx: number;
   gy: number;
+  /** Mirrored left-right. In this iso view that turns a north–south piece to face west–east. */
+  flip?: boolean;
 }
 
 export interface Decal {
   name: string;
   gx: number;
   gy: number;
+  /** Mirrored left-right. In this iso view that turns a north–south piece to face west–east. */
+  flip?: boolean;
 }
 
 export interface TownMap {

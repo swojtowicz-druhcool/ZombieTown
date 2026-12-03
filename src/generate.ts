@@ -75,7 +75,7 @@ export function generateMap(kind: MapKind, seed = 1): TownMap {
   for (const band of theme.horizontal) paintRoad(map, band, true);
   for (const band of theme.vertical) paintRoad(map, band, false);
   const taken = reservedCenter(map);
-  if (theme.camp) placeCamp(map, taken, kind === 'camp');
+  if (theme.camp) placeCamp(map, taken, kind === 'camp', rand);
   if (theme.fence) placeFence(map, taken);
   if (theme.streetBlock) placeStreetBlock(map, taken, rand);
   placeBuildings(map, taken, theme, rand);
@@ -297,13 +297,17 @@ function take(taken: Set<string>, gx: number, gy: number, fw: number, fh: number
   }
 }
 
-function placeObject(map: TownMap, taken: Set<string>, cat: ObjCat, name: string, gx: number, gy: number): boolean {
-  const fp = FOOT[name] ?? [1, 1];
-  if (!canPlace(map, taken, gx, gy, fp[0], fp[1])) return false;
-  map.objects.push({ cat, name, gx, gy });
-  take(taken, gx, gy, fp[0], fp[1]);
+/** `flip` mirrors the piece (west–east instead of north–south), which swaps its footprint. */
+function placeObject(map: TownMap, taken: Set<string>, cat: ObjCat, name: string, gx: number, gy: number, flip = false): boolean {
+  const [a, b] = FOOT[name] ?? [1, 1];
+  const [fw, fh] = flip ? [b, a] : [a, b];
+  if (!canPlace(map, taken, gx, gy, fw, fh)) return false;
+  map.objects.push(flip ? { cat, name, gx, gy, flip } : { cat, name, gx, gy });
+  take(taken, gx, gy, fw, fh);
   return true;
 }
+
+const coin = (rand: () => number) => rand() < 0.5;
 
 function placeWall(map: TownMap, taken: Set<string>, gx: number, gy: number, type: WallType, gate: 'x' | 'y' | null = null): boolean {
   if (!canPlace(map, taken, gx, gy, 1, 1)) return false;
@@ -339,18 +343,26 @@ function placeBuildings(map: TownMap, taken: Set<string>, theme: Theme, rand: ()
     else houses -= 1;
     const roll = rand();
     const state = roll < theme.ruined * 0.45 ? 'ruined' : roll < theme.ruined ? 'damaged' : 'intact';
-    placeObject(map, taken, 'buildings', `${group}_${state}`, spot.x, spot.y);
+    placeObject(map, taken, 'buildings', `${group}_${state}`, spot.x, spot.y, coin(rand));
   }
 }
 
 function placeCars(map: TownMap, taken: Set<string>, theme: Theme, rand: () => number): void {
   const names = ['car_wreck', 'car_burnt', 'car_flipped'];
-  const bag = shuffle(spots(map, taken, new Set(['asphalt', 'dirt']), 2, 1), rand);
+  // Cars are 2x1; mirrored ones are 1x2, so gather open spots for both facings.
+  const ground = new Set(['asphalt', 'dirt']);
+  const bag = shuffle(
+    [
+      ...spots(map, taken, ground, 2, 1).map((spot) => ({ ...spot, flip: false })),
+      ...spots(map, taken, ground, 1, 2).map((spot) => ({ ...spot, flip: true })),
+    ],
+    rand,
+  );
   let left = theme.cars;
   for (const spot of bag) {
     if (left <= 0) break;
     const name = names[Math.floor(rand() * names.length)] ?? 'car_wreck';
-    if (placeObject(map, taken, 'vehicles', name, spot.x, spot.y)) left -= 1;
+    if (placeObject(map, taken, 'vehicles', name, spot.x, spot.y, spot.flip)) left -= 1;
   }
 }
 
@@ -362,7 +374,7 @@ function placeProps(map: TownMap, taken: Set<string>, theme: Theme, rand: () => 
     if (left <= 0) break;
     if (rand() > 0.35) continue;
     const name = names[Math.floor(rand() * names.length)] ?? 'crate_closed';
-    if (placeObject(map, taken, 'props', name, spot.x, spot.y)) left -= 1;
+    if (placeObject(map, taken, 'props', name, spot.x, spot.y, coin(rand))) left -= 1;
   }
 }
 
@@ -370,11 +382,12 @@ function placeDecals(map: TownMap, theme: Theme, rand: () => number): void {
   const names = ['decal_blood', 'decal_oil', 'decal_crack', 'decal_scorch', 'decal_skid', 'decal_litter'];
   for (let i = 0; i < theme.decals; i++) {
     const name = names[Math.floor(rand() * names.length)] ?? 'decal_litter';
-    map.decals.push({
+    const decal = {
       name,
       gx: 1 + rand() * (map.cols - 2),
       gy: 1 + rand() * (map.rows - 2),
-    });
+    };
+    map.decals.push(coin(rand) ? { ...decal, flip: true } : decal);
   }
 }
 
@@ -441,7 +454,7 @@ function placeStreetBlock(map: TownMap, taken: Set<string>, rand: () => number):
   for (let x = chosen.x; x < chosen.x + run; x++) placeWall(map, taken, x, chosen.y, type, x === gate ? 'x' : null);
 }
 
-function placeCamp(map: TownMap, taken: Set<string>, large: boolean): void {
+function placeCamp(map: TownMap, taken: Set<string>, large: boolean, rand: () => number): void {
   const w = large ? 11 : 7;
   const h = large ? 9 : 6;
   const open = (x: number, y: number) => {
@@ -474,13 +487,14 @@ function placeCamp(map: TownMap, taken: Set<string>, large: boolean): void {
     placeWall(map, taken, x0, y, 'plank');
     placeWall(map, taken, x1, y, 'plank');
   }
-  placeObject(map, taken, 'camp', 'tent', x0 + 1, y0 + 1);
-  placeObject(map, taken, 'camp', 'tent', x0 + 4, y0 + 1);
-  placeObject(map, taken, 'camp', 'watchtower', x0 + 1, y0 + 4);
-  placeObject(map, taken, 'props', 'crate_closed', x0 + 4, y0 + 4);
-  placeObject(map, taken, 'props', 'barrels', x0 + 5, y0 + 4);
+  // These pieces have square footprints, so mirroring them keeps the layout.
+  placeObject(map, taken, 'camp', 'tent', x0 + 1, y0 + 1, coin(rand));
+  placeObject(map, taken, 'camp', 'tent', x0 + 4, y0 + 1, coin(rand));
+  placeObject(map, taken, 'camp', 'watchtower', x0 + 1, y0 + 4, coin(rand));
+  placeObject(map, taken, 'props', 'crate_closed', x0 + 4, y0 + 4, coin(rand));
+  placeObject(map, taken, 'props', 'barrels', x0 + 5, y0 + 4, coin(rand));
   if (large) {
-    placeObject(map, taken, 'camp', 'tent', x0 + 7, y0 + 4);
+    placeObject(map, taken, 'camp', 'tent', x0 + 7, y0 + 4, coin(rand));
     for (let x = x0; x <= x1; x++) placeObject(map, taken, 'camp', 'spikes', x, y0 > 1 ? y0 - 1 : y1 + 1);
   }
 }

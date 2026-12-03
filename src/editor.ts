@@ -46,6 +46,8 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   let piece = '';
   let wallType: WallType = 'plank';
   let gate: 'x' | 'y' | null = null;
+  // Place pieces mirrored (west–east instead of north–south). Ground and barricades don't use it.
+  let flip = false;
   let open = false;
   const undo: string[] = [];
   const redo: string[] = [];
@@ -81,6 +83,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
       <h3 id="ed-tool-label">Brush</h3>
       <div class="palette" id="ed-palette"></div>
       <div class="row" id="ed-wall-extra"></div>
+      <div class="row" id="ed-orient"></div>
       <h3>Map</h3>
       <div class="row">
         <button type="button" id="ed-col">+ column</button>
@@ -91,7 +94,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
         <button type="button" id="ed-debug">Terrain debug</button>
       </div>
       <p class="status" id="ed-status">Ready</p>
-      <p class="help">Brush drags. Line and Area drag, then release. Fill replaces a connected patch. Pick samples a cell (Alt-click does this from any tool). Right click erases. Middle mouse or WASD pans. Wheel zooms. Keys 1–9 pick a brush. B, L, R, F, and I select tools. G toggles the grid. F3 toggles terrain debug. Ctrl+Z undoes.</p>
+      <p class="help">Brush drags. Line and Area drag, then release. Fill replaces a connected patch. Pick samples a cell (Alt-click does this from any tool). M mirrors pieces to face west–east; brush over a placed piece to turn it. Right click erases. Middle mouse or WASD pans. Wheel zooms. Keys 1–9 pick a brush. B, L, R, F, and I select tools. G toggles the grid. F3 toggles terrain debug. Ctrl+Z undoes.</p>
     </div>`;
   const phone = document.querySelector('#phone');
   (phone ?? document.body).appendChild(root);
@@ -99,6 +102,13 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   const layersEl = root.querySelector('#ed-layers') as HTMLElement;
   const paletteEl = root.querySelector('#ed-palette') as HTMLElement;
   const wallExtra = root.querySelector('#ed-wall-extra') as HTMLElement;
+  const orientEl = root.querySelector('#ed-orient') as HTMLElement;
+  const canFlip = () => layer !== 'ground' && layer !== 'barricades';
+  const flipped = <T extends object>(item: T): T & { flip?: boolean } => (flip ? { ...item, flip: true } : item);
+  const setFlip = (next: boolean) => {
+    flip = next;
+    renderPalette();
+  };
   const statusEl = root.querySelector('#ed-status') as HTMLElement;
   const toolLabel = root.querySelector('#ed-tool-label') as HTMLElement;
 
@@ -288,6 +298,18 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
         add(name, assetUrl(cat, def.file), name);
       }
     }
+    paletteEl.classList.toggle('mirrored', canFlip() && flip);
+    orientEl.replaceChildren();
+    if (canFlip()) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = flip ? 'mirror on' : 'mirror';
+      btn.title = 'Mirror pieces to face the other way (M). Brush over a placed piece to turn it.';
+      btn.setAttribute('aria-pressed', String(flip));
+      btn.innerHTML = `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M9 7 3 17h6zM15 7l6 10h-6z"/></svg><span>Mirror</span><b>${flip ? 'West–East' : 'North–South'}</b>`;
+      btn.addEventListener('click', () => setFlip(!flip));
+      orientEl.append(btn);
+    }
     renderTools();
   };
 
@@ -324,8 +346,9 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
         return;
       }
       if (!piece) return;
-      if (i >= 0) map.marks[i] = { name: piece, gx: cx, gy: cy };
-      else map.marks.push({ name: piece, gx: cx, gy: cy });
+      const mark = flipped({ name: piece, gx: cx, gy: cy });
+      if (i >= 0) map.marks[i] = mark;
+      else map.marks.push(mark);
       return;
     }
     if (layer === 'decals') {
@@ -343,7 +366,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
         return;
       }
       if (!piece || fromDrag) return;
-      map.decals.push({ name: piece, gx: Math.round(gx * 10) / 10, gy: Math.round(gy * 10) / 10 });
+      map.decals.push(flipped({ name: piece, gx: Math.round(gx * 10) / 10, gy: Math.round(gy * 10) / 10 }));
       return;
     }
     if (layer === 'barricades') {
@@ -364,8 +387,17 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
       if (i >= 0) map.objects.splice(i, 1);
       return;
     }
-    if (!piece || !placementOk(map, cat, piece, cx, cy)) return;
-    map.objects.push({ cat, name: piece, gx: cx, gy: cy });
+    if (!piece) return;
+    if (placementOk(map, cat, piece, cx, cy, flip)) {
+      map.objects.push(flipped({ cat, name: piece, gx: cx, gy: cy }));
+      return;
+    }
+    // Brushing over the same piece turns it to the current facing, if it still fits.
+    const at = objectAt(map, cx, cy, cat);
+    const obj = at >= 0 ? map.objects[at] : null;
+    if (obj && obj.name === piece && !!obj.flip !== flip && placementOk(map, cat, piece, obj.gx, obj.gy, flip, at)) {
+      map.objects[at] = flipped({ cat, name: piece, gx: obj.gx, gy: obj.gy });
+    }
   };
 
   const inMap = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < game.map.cols && cy < game.map.rows;
@@ -491,8 +523,8 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     for (const index of [...indexes].sort((a, b) => b - a)) game.map.objects.splice(index, 1);
     if (erasing || !piece) return;
     for (const origin of origins) {
-      if (placementOk(game.map, cat, piece, origin.gx, origin.gy)) {
-        game.map.objects.push({ cat, name: piece, gx: origin.gx, gy: origin.gy });
+      if (placementOk(game.map, cat, piece, origin.gx, origin.gy, flip)) {
+        game.map.objects.push(flipped({ cat, name: piece, gx: origin.gx, gy: origin.gy }));
       }
     }
   };
@@ -511,13 +543,14 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     if (layer === 'roads' || layer === 'decals') {
       const found = layer === 'roads'
         ? map.marks.find((item) => item.gx === cx && item.gy === cy)
-        : map.decals.reduce<{ name: string; dist: number } | null>((best, item) => {
+        : map.decals.reduce<{ name: string; dist: number; flip?: boolean } | null>((best, item) => {
           const dist = Math.hypot(item.gx - cx, item.gy - cy);
           if (dist > 0.7 || (best && dist >= best.dist)) return best;
-          return { name: item.name, dist };
+          return { name: item.name, dist, flip: item.flip };
         }, null);
       if (found) {
         piece = found.name;
+        flip = !!found.flip;
         renderPalette();
       }
       return;
@@ -535,6 +568,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     const obj = index >= 0 ? map.objects[index] : null;
     if (!obj) return;
     piece = obj.name;
+    flip = !!obj.flip;
     renderPalette();
   };
 
@@ -552,8 +586,8 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     editorDraw.hover = { cx, cy };
     const map = game.map;
     let ghost: Ghost | null = null;
-    if (layer === 'roads' && piece) ghost = { kind: 'mark', name: piece, gx: cx, gy: cy, ok: true };
-    else if (layer === 'decals' && piece) ghost = { kind: 'decal', name: piece, gx, gy, ok: true };
+    if (layer === 'roads' && piece) ghost = { kind: 'mark', name: piece, gx: cx, gy: cy, ok: true, flip };
+    else if (layer === 'decals' && piece) ghost = { kind: 'decal', name: piece, gx, gy, ok: true, flip };
     else if (layer === 'barricades') {
       const useGate = wallType === 'sand' ? null : gate;
       const preview: Wall = { gx: cx, gy: cy, type: wallType, gate: useGate };
@@ -571,7 +605,15 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
       }
     } else if (layer !== 'ground' && piece) {
       const cat = layer as ObjCat;
-      ghost = { kind: 'object', cat, name: piece, gx: cx, gy: cy, ok: placementOk(map, cat, piece, cx, cy) };
+      const at = objectAt(map, cx, cy, cat);
+      const obj = at >= 0 ? map.objects[at] : null;
+      if (obj && obj.name === piece && !!obj.flip !== flip) {
+        // Preview turning the piece under the cursor.
+        const ok = placementOk(map, cat, piece, obj.gx, obj.gy, flip, at);
+        ghost = { kind: 'object', cat, name: piece, gx: obj.gx, gy: obj.gy, ok, flip };
+      } else {
+        ghost = { kind: 'object', cat, name: piece, gx: cx, gy: cy, ok: placementOk(map, cat, piece, cx, cy, flip), flip };
+      }
     }
     editorDraw.ghost = ghost;
     const banner = document.getElementById('banner');
@@ -776,6 +818,8 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
       setTool('fill');
     } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyI') {
       setTool('pick');
+    } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyM' && canFlip()) {
+      setFlip(!flip);
     } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyG') {
       gridOn = !gridOn;
       syncViewToggles();

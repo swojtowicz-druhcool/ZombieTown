@@ -1053,6 +1053,29 @@ input:focus-visible {
 #editor #ed-tools button:disabled { opacity: 0.3; cursor: default; }
 
 #ed-wall-extra:not(:empty) { margin-top: 0.5em; }
+#ed-orient:not(:empty) { margin-top: 0.5em; }
+
+#editor #ed-orient .mirror {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+
+#editor #ed-orient .mirror b {
+  font-weight: 600;
+  font-size: 0.85em;
+  color: var(--muted);
+  padding-left: 0.45em;
+  border-left: 1px solid var(--line-2);
+}
+
+#editor #ed-orient .mirror.on { color: var(--toxic); border-color: var(--toxic); background: rgba(166, 255, 61, 0.08); }
+#editor #ed-orient .mirror.on b { color: var(--toxic); }
+
+/* Thumbnails show the facing you'll place; the labels stay readable. */
+.palette.mirrored button { transform: scaleX(-1); }
+.palette.mirrored button:hover { transform: scaleX(-1) translateY(-2px); }
+.palette.mirrored button span { transform: scaleX(-1); }
 #ed-wall-extra button.sel { border-color: var(--toxic) !important; color: var(--toxic); }
 
 .layers {
