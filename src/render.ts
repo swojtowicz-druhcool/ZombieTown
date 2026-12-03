@@ -1,6 +1,8 @@
-import { assetUrl, catalog, decalUrl, fxUrl, groundUrl, image } from './catalog';
+import { assetUrl, catalog, decalUrl, fxUrl, image } from './catalog';
 import { HH, HW, TH, TW, worldToScreen, type View } from './iso';
-import { groundTile, wallSpriteName } from './mapdata';
+import { cellCorners, wallSpriteName } from './mapdata';
+import { buildTileIndex, sharedEdgeAgrees, type EdgeDir } from './terrain';
+import { terrainCanvas, terrainEntry } from './terrainDraw';
 import type { Camera, LayerId, TownMap } from './types';
 import type { Bullet, FxBurst, Game, Gem, Pickup, Zombie } from './game';
 
@@ -16,11 +18,13 @@ export interface Ghost {
 export interface DrawOpts {
   hidden: Set<LayerId>;
   showGrid: boolean;
+  debugTerrain: boolean;
   hover: { cx: number; cy: number } | null;
   ghost: Ghost | null;
+  preview?: { cx: number; cy: number }[] | null;
 }
 
-const NONE: DrawOpts = { hidden: new Set(), showGrid: false, hover: null, ghost: null };
+const NONE: DrawOpts = { hidden: new Set(), showGrid: false, debugTerrain: false, hover: null, ghost: null };
 
 function cull(x: number, y: number, w: number, h: number, view: View, margin = 280): boolean {
   return x + w < -margin || y + h < -margin || x > view.w + margin || y > view.h + margin;
@@ -90,11 +94,15 @@ export function drawWorld(
       for (let x = 0; x < map.cols; x++) {
         const y = sum - x;
         if (y < 0 || y >= map.rows) continue;
-        const name = groundTile(map, x, y);
-        const img = image(groundUrl(name));
+        const tile = terrainCanvas(cellCorners(map, x, y));
         const top = screen(x, y);
-        if (cull(top.x - HW * zoom, top.y, TW * zoom, TH * zoom, view)) continue;
-        if (img) ctx.drawImage(img, top.x - HW * zoom, top.y, TW * zoom, TH * zoom);
+        const pad = 1.25;
+        const dw = TW * zoom + pad;
+        const dh = TH * zoom + pad;
+        const dx = Math.round(top.x - HW * zoom - pad / 2);
+        const dy = Math.round(top.y - pad / 2);
+        if (cull(dx, dy, dw, dh, view)) continue;
+        if (tile) ctx.drawImage(tile, dx, dy, dw, dh);
       }
     }
   }
@@ -153,13 +161,13 @@ export function drawWorld(
   for (const gem of game.gems) {
     batch.push({
       depth: gem.gx + gem.gy + 0.2,
-      draw: (c) => drawGem(c, screen(gem.gx, gem.gy), zoom, now),
+      draw: (c) => drawGem(c, screen(gem.gx, gem.gy), zoom * (TW / 128), now),
     });
   }
   for (const pick of game.pickups) {
     batch.push({
       depth: pick.gx + pick.gy + 0.2,
-      draw: (c) => drawPickup(c, screen(pick.gx, pick.gy), zoom),
+      draw: (c) => drawPickup(c, screen(pick.gx, pick.gy), zoom * (TW / 128)),
     });
   }
   for (const z of game.zombies) {
@@ -180,7 +188,7 @@ export function drawWorld(
     const p = screen(b.gx, b.gy);
     ctx.fillStyle = '#ffe08a';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 3.5 * zoom, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 3.5 * zoom * (TW / 128), 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -209,6 +217,22 @@ export function drawWorld(
     ctx.restore();
   }
 
+  if (opts.debugTerrain) drawTerrainDebug(ctx, map, cam, view, shakeX, shakeY, zoom);
+
+  if (opts.preview && opts.preview.length) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(120, 190, 255, 0.28)';
+    ctx.strokeStyle = 'rgba(150, 214, 255, 0.95)';
+    ctx.lineWidth = 1.5;
+    for (const cell of opts.preview) {
+      if (cell.cx < 0 || cell.cy < 0 || cell.cx >= map.cols || cell.cy >= map.rows) continue;
+      diamond(ctx, cell.cx, cell.cy, cam, view, shakeX, shakeY);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   if (opts.hover && opts.hover.cx >= 0 && opts.hover.cy >= 0 && opts.hover.cx < map.cols && opts.hover.cy < map.rows) {
     ctx.save();
     diamond(ctx, opts.hover.cx, opts.hover.cy, cam, view, shakeX, shakeY);
@@ -221,6 +245,59 @@ export function drawWorld(
   }
 
   if (opts.ghost) drawGhost(ctx, opts.ghost, cam, view, shakeX, shakeY, zoom);
+}
+
+const EDGE_SHIFT: Record<EdgeDir, [number, number]> = {
+  n: [0, -1],
+  e: [1, 0],
+  s: [0, 1],
+  w: [-1, 0],
+};
+
+function drawTerrainDebug(
+  ctx: CanvasRenderingContext2D,
+  map: TownMap,
+  cam: Camera,
+  view: View,
+  shakeX: number,
+  shakeY: number,
+  zoom: number,
+): void {
+  if (zoom < 0.65) return;
+  const index = buildTileIndex(catalog.pairs, catalog.tiles);
+  ctx.save();
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let y = 0; y < map.rows; y++) {
+    for (let x = 0; x < map.cols; x++) {
+      const top = worldToScreen(x, y, cam, view, shakeX, shakeY);
+      if (cull(top.x - HW * zoom, top.y, TW * zoom, TH * zoom, view, 0)) continue;
+      const corners = cellCorners(map, x, y);
+      const entry = terrainEntry(corners, false);
+      let fault = false;
+      if (entry?.mode === 'composite') {
+        for (const dir of Object.keys(EDGE_SHIFT) as EdgeDir[]) {
+          const [dx, dy] = EDGE_SHIFT[dir];
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= map.cols || ny >= map.rows) continue;
+          const neighbor = cellCorners(map, nx, ny);
+          if (terrainEntry(neighbor, false)?.mode !== 'composite') continue;
+          if (!sharedEdgeAgrees(corners, dir, neighbor, index.order)) fault = true;
+        }
+      }
+      const mode = !entry ? 'pending' : entry.fallback ? `${entry.mode} fallback` : entry.mode;
+      const center = worldToScreen(x + 0.5, y + 0.5, cam, view, shakeX, shakeY);
+      ctx.fillStyle = fault ? 'rgba(120, 24, 24, 0.78)' : 'rgba(0, 0, 0, 0.5)';
+      ctx.fillRect(center.x - 46, center.y - 20, 92, 40);
+      ctx.fillStyle = fault ? '#ffb4b4' : '#f4f1e4';
+      ctx.fillText(`${x},${y}`, center.x, center.y - 10);
+      ctx.fillText(corners.join(' '), center.x, center.y + 2);
+      ctx.fillText(fault ? `${mode} edge` : mode, center.x, center.y + 14);
+    }
+  }
+  ctx.restore();
 }
 
 function drawGhost(
@@ -354,7 +431,7 @@ function drawZombie(
   now: number,
 ): void {
   const bob = Math.sin(now / 140 + z.phase) * 2 * zoom;
-  const s = z.scale * zoom;
+  const s = z.scale * zoom * (TW / 128);
   ctx.save();
   ctx.translate(p.x, p.y + bob);
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
@@ -392,32 +469,33 @@ function drawPlayer(
   zoom: number,
   now: number,
 ): void {
-  const bob = Math.sin(now / 160) * (game.moving ? 2 : 0.4) * zoom;
+  const bob = Math.sin(now / 160) * (game.moving ? 2 : 0.4) * zoom * (TW / 128);
+  const u = zoom * (TW / 128);
   ctx.save();
   ctx.translate(p.x, p.y + bob);
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath();
-  ctx.ellipse(0, 2, 12 * zoom, 6 * zoom, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 2, 12 * u, 6 * u, 0, 0, Math.PI * 2);
   ctx.fill();
   if (game.aim) {
     ctx.strokeStyle = 'rgba(255,224,138,0.35)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, -18 * zoom);
-    ctx.lineTo(Math.cos(game.aim) * 26 * zoom, Math.sin(game.aim) * 26 * zoom - 10 * zoom);
+    ctx.moveTo(0, -18 * u);
+    ctx.lineTo(Math.cos(game.aim) * 26 * u, Math.sin(game.aim) * 26 * u - 10 * u);
     ctx.stroke();
   }
   const hurt = game.playerHurt > 0;
   ctx.fillStyle = hurt ? '#f2d2c4' : '#d4653a';
   ctx.beginPath();
-  ctx.ellipse(0, -16 * zoom, 8 * zoom, 11 * zoom, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -16 * u, 8 * u, 11 * u, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = hurt ? '#fff' : '#e6b089';
   ctx.beginPath();
-  ctx.arc(0, -28 * zoom, 6.5 * zoom, 0, Math.PI * 2);
+  ctx.arc(0, -28 * u, 6.5 * u, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#2c241c';
-  ctx.fillRect(-5 * zoom, -34 * zoom, 10 * zoom, 3 * zoom);
+  ctx.fillRect(-5 * u, -34 * u, 10 * u, 3 * u);
   ctx.restore();
 }
 

@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deleteLevel, isMapBody, levelPath, listLevels, orderLevels, renameLevel, writeLevel } from './maps-api.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const distDir = path.join(root, 'dist');
 const assetRoot = path.join(root, 'assets');
-const mapFile = path.join(root, 'maps', 'town.json');
 
 const types = {
   '.css': 'text/css; charset=utf-8',
@@ -54,25 +54,65 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const pathname = decodeURIComponent(url.pathname);
 
+    if (pathname === '/__levels' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(listLevels()));
+      return;
+    }
+
+    if (pathname === '/__levels' && req.method === 'POST') {
+      const data = JSON.parse(await readBody(req));
+      const levels = orderLevels(data?.ids);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(levels));
+      return;
+    }
+
     if (pathname === '/__map') {
+      const id = url.searchParams.get('id') || 'town';
+      const file = levelPath(id);
+      if (!file) {
+        res.writeHead(400).end('bad id');
+        return;
+      }
       if (req.method === 'GET') {
-        if (!fs.existsSync(mapFile)) {
+        if (!fs.existsSync(file)) {
           res.writeHead(404, { 'Content-Type': 'application/json' }).end('null');
           return;
         }
-        sendFile(res, mapFile, { cache: 'no-store', type: 'application/json; charset=utf-8' });
+        sendFile(res, file, { cache: 'no-store', type: 'application/json; charset=utf-8' });
+        return;
+      }
+      if (req.method === 'DELETE') {
+        try {
+          const levels = deleteLevel(id);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify(levels));
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'bad id';
+          res.writeHead(message === 'missing' ? 404 : 400).end(message);
+        }
+        return;
+      }
+      if (req.method === 'POST' && url.searchParams.get('rename')) {
+        try {
+          const levels = renameLevel(id, url.searchParams.get('rename') || '');
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify(levels));
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'bad id';
+          const status = message === 'exists' ? 409 : message === 'missing' ? 404 : 400;
+          res.writeHead(status).end(message);
+        }
         return;
       }
       if (req.method === 'POST') {
         const data = JSON.parse(await readBody(req));
-        if (data?.version !== 1 || typeof data.cols !== 'number' || !data.vertices) {
+        if (!isMapBody(data)) {
           res.writeHead(400, { 'Content-Type': 'text/plain' }).end('invalid map');
           return;
         }
-        fs.mkdirSync(path.dirname(mapFile), { recursive: true });
-        const tmp = `${mapFile}.tmp`;
-        fs.writeFileSync(tmp, JSON.stringify(data));
-        fs.renameSync(tmp, mapFile);
+        writeLevel(id, data);
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"ok":true}');
         return;
       }

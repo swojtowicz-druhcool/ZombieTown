@@ -1,7 +1,8 @@
 import { catalog, footprintOf } from './catalog';
+import { buildTileIndex, resolveGround, type CornerTerrains } from './terrain';
 import type { ObjCat, TownMap, Wall } from './types';
 
-export function blankMap(cols = 18, rows = 18): TownMap {
+export function blankMap(cols = 32, rows = 32): TownMap {
   const vertices: Record<string, string> = {};
   for (let x = 0; x <= cols; x++) {
     for (let y = 0; y <= rows; y++) vertices[`${x},${y}`] = 'grass';
@@ -36,24 +37,16 @@ export function vert(map: TownMap, x: number, y: number): string {
   return map.vertices[`${x},${y}`] ?? 'grass';
 }
 
-/** Wang corner tile. Corners are n,e,s,w = vertices (x,y),(x+1,y),(x+1,y+1),(x,y+1). */
-export function cellTile(n: string, e: string, s: string, w: string): string {
-  const cs: Record<string, string> = { n, e, s, w };
-  const ts = new Set([n, e, s, w]);
-  if (ts.size === 1) return n;
-  for (const [base, over] of catalog.pairs) {
-    if (ts.size === 2 && ts.has(base) && ts.has(over)) {
-      const suffix = ['n', 'e', 's', 'w'].filter((k) => cs[k] === over).join('');
-      return `at_${base}_${over}_${suffix}`;
-    }
-  }
-  return n;
+/** Wang corners n,e,s,w = vertices (x,y),(x+1,y),(x+1,y+1),(x,y+1). */
+export function cellCorners(map: TownMap, x: number, y: number): CornerTerrains {
+  return [vert(map, x, y), vert(map, x + 1, y), vert(map, x + 1, y + 1), vert(map, x, y + 1)];
 }
 
 export function groundTile(map: TownMap, x: number, y: number): string {
-  return cellTile(vert(map, x, y), vert(map, x + 1, y), vert(map, x + 1, y + 1), vert(map, x, y + 1));
+  return resolveGround(cellCorners(map, x, y), buildTileIndex(catalog.pairs, catalog.tiles)).id;
 }
 
+/** Paints the cell's four shared corners. Neighbours pick up the new edge on the next resolve. */
 export function paintCell(map: TownMap, cx: number, cy: number, terrain: string): void {
   if (cx < 0 || cy < 0 || cx >= map.cols || cy >= map.rows) return;
   map.vertices[`${cx},${cy}`] = terrain;

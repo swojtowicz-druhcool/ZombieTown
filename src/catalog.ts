@@ -1,9 +1,17 @@
 import type { FxDef, ObjCat, SpriteDef } from './types';
 
-const RES = '@128';
+export const RES = '@256';
+
+export interface GroundTileDef {
+  file: string;
+  size: [number, number];
+  anchor: [number, number];
+  corners?: { n: string; e: string; s: string; w: string };
+}
 
 export interface Catalog {
   pairs: [string, string][];
+  tiles: Record<string, GroundTileDef>;
   objects: Record<ObjCat, Record<string, SpriteDef>>;
   walls: Record<string, SpriteDef>;
   decals: Record<string, SpriteDef>;
@@ -12,6 +20,7 @@ export interface Catalog {
 
 export const catalog: Catalog = {
   pairs: [],
+  tiles: {},
   objects: { buildings: {}, props: {}, vehicles: {}, camp: {} },
   walls: {},
   decals: {},
@@ -58,6 +67,7 @@ export async function loadCatalog(): Promise<void> {
     getJson('/assets/fx/fx.json'),
   ]);
   catalog.pairs = tiles.pairs as [string, string][];
+  catalog.tiles = (tiles[RES] ?? {}) as Record<string, GroundTileDef>;
   catalog.objects.buildings = (buildings[RES] ?? {}) as Record<string, SpriteDef>;
   catalog.objects.props = (props[RES] ?? {}) as Record<string, SpriteDef>;
   catalog.objects.vehicles = (vehicles[RES] ?? {}) as Record<string, SpriteDef>;
@@ -92,4 +102,12 @@ export function fxUrl(def: FxDef): string {
   return `/assets/fx/${RES}/${file}`;
 }
 
-export const TERRAINS = ['grass', 'dirt', 'rubble', 'sidewalk', 'asphalt', 'lot'] as const;
+/** Base ground types declared by the tileset pairs, in first-seen order. */
+export function terrainNames(): string[] {
+  const names: string[] = [];
+  for (const [base, over] of catalog.pairs) {
+    if (!names.includes(base)) names.push(base);
+    if (!names.includes(over)) names.push(over);
+  }
+  return names;
+}

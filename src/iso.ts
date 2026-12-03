@@ -1,8 +1,8 @@
 import type { Camera } from './types';
 
-/** Tile size of the @128 pack. Diamonds are 2:1. */
-export const TW = 128;
-export const TH = 64;
+/** Tile size of the @256 pack. Diamonds are 2:1. */
+export const TW = 256;
+export const TH = 128;
 export const HW = TW / 2;
 export const HH = TH / 2;
 

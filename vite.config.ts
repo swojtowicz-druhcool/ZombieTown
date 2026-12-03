@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { deleteLevel, isMapBody, levelPath, listLevels, orderLevels, renameLevel, writeLevel } from './maps-api.mjs';
 
-const mapFile = path.resolve('maps/town.json');
 const assetRoot = path.resolve('assets');
 
 function contentType(file: string): string {
@@ -14,17 +14,71 @@ function contentType(file: string): string {
 
 function devFiles(): Plugin {
   const handle = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next: () => void) => {
-    const url = (req.url ?? '').split('?')[0] ?? '';
-    if (url === '/__map') {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const pathname = url.pathname;
+    if (pathname === '/__levels' && req.method === 'GET') {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify(listLevels()));
+      return;
+    }
+    if (pathname === '/__levels' && req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+      req.on('end', () => {
+        try {
+          const data: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          const ids = data && typeof data === 'object' && Array.isArray((data as { ids?: unknown }).ids)
+            ? (data as { ids: unknown[] }).ids
+            : null;
+          const levels = orderLevels(ids);
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(levels));
+        } catch {
+          res.statusCode = 400;
+          res.end('bad order');
+        }
+      });
+      return;
+    }
+    if (pathname === '/__map') {
+      const id = url.searchParams.get('id') || 'town';
+      const file = levelPath(id);
+      if (!file) {
+        res.statusCode = 400;
+        res.end('bad id');
+        return;
+      }
       if (req.method === 'GET') {
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Cache-Control', 'no-store');
-        if (!fs.existsSync(mapFile)) {
+        if (!fs.existsSync(file)) {
           res.statusCode = 404;
           res.end('null');
           return;
         }
-        fs.createReadStream(mapFile).pipe(res);
+        fs.createReadStream(file).pipe(res);
+        return;
+      }
+      if (req.method === 'DELETE') {
+        try {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(deleteLevel(id)));
+        } catch (err) {
+          res.statusCode = err instanceof Error && err.message === 'missing' ? 404 : 400;
+          res.end(err instanceof Error ? err.message : 'bad id');
+        }
+        return;
+      }
+      if (req.method === 'POST' && url.searchParams.get('rename')) {
+        try {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(renameLevel(id, url.searchParams.get('rename') ?? '')));
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'bad id';
+          res.statusCode = message === 'exists' ? 409 : message === 'missing' ? 404 : 400;
+          res.end(message);
+        }
         return;
       }
       if (req.method === 'POST') {
@@ -32,17 +86,13 @@ function devFiles(): Plugin {
         req.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
         req.on('end', () => {
           try {
-            const text = Buffer.concat(chunks).toString('utf8');
-            const data = JSON.parse(text) as { version?: number; cols?: number; vertices?: unknown };
-            if (data.version !== 1 || typeof data.cols !== 'number' || !data.vertices) {
+            const data: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            if (!isMapBody(data)) {
               res.statusCode = 400;
               res.end('invalid map');
               return;
             }
-            fs.mkdirSync(path.dirname(mapFile), { recursive: true });
-            const tmp = mapFile + '.tmp';
-            fs.writeFileSync(tmp, JSON.stringify(data));
-            fs.renameSync(tmp, mapFile);
+            writeLevel(id, data);
             res.setHeader('Content-Type', 'application/json');
             res.end('{"ok":true}');
           } catch {
@@ -53,8 +103,8 @@ function devFiles(): Plugin {
         return;
       }
     }
-    if (url.startsWith('/assets/')) {
-      const rel = decodeURIComponent(url.slice('/assets/'.length));
+    if (pathname.startsWith('/assets/')) {
+      const rel = decodeURIComponent(pathname.slice('/assets/'.length));
       const file = path.normalize(path.join(assetRoot, rel));
       if (!file.startsWith(assetRoot) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
         res.statusCode = 404;

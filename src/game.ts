@@ -1,8 +1,9 @@
 import { assetUrl, catalog, decalUrl, fxUrl, groundUrl, loadImage } from './catalog';
-import { gridToWorld, screenDeltaToGrid, screenDist } from './iso';
+import { gridToWorld, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
 import { groundTile } from './mapdata';
 import { fits, indexMap, type MapIndex } from './mapdata';
 import type { Camera, TownMap } from './types';
+import { loadZoom, saveZoom } from './zoom';
 
 export interface Actor {
   gx: number;
@@ -89,14 +90,14 @@ export class Game {
   xpNext = 5;
   hp = 100;
   maxHp = 100;
-  speed = 220;
+  speed = 220 * (TW / 128);
   fireInterval = 0.45;
   fireCd = 0;
   bulletDamage = 1;
   shots = 1;
-  range = 320;
-  magnet = 130;
-  pickup = 34;
+  range = 320 * (TW / 128);
+  magnet = 130 * (TW / 128);
+  pickup = 34 * (TW / 128);
   moving = false;
   aim: number | null = null;
   shake = 0;
@@ -104,10 +105,13 @@ export class Game {
   offer: Upgrade[] | null = null;
   offerId = 0;
   devHint = false;
+  levelId = 'town';
+  picking = false;
+  preferredZoom = loadZoom();
 
   constructor(map: TownMap) {
     this.map = map;
-    this.cam = { x: 0, y: 0, zoom: 1 };
+    this.cam = { x: 0, y: 0, zoom: this.preferredZoom };
     this.rebuild();
     this.placePlayer();
     const p = gridToWorld(this.player.gx, this.player.gy);
@@ -171,7 +175,7 @@ export class Game {
     const now = performance.now();
     this.fx = this.fx.filter((f) => now - f.t0 < f.life * 1000);
 
-    if (this.editing || this.offer || this.over) {
+    if (this.editing || this.offer || this.over || this.picking) {
       this.moving = false;
       this.followCamera(dt, true);
       return;
@@ -196,7 +200,12 @@ export class Game {
     const k = 1 - Math.pow(0.001, dt);
     this.cam.x += (p.x - this.cam.x) * k;
     this.cam.y += (p.y - this.cam.y) * k;
-    this.cam.zoom += (1 - this.cam.zoom) * k;
+    this.cam.zoom += (this.preferredZoom - this.cam.zoom) * k;
+  }
+
+  setZoom(value: number): void {
+    this.preferredZoom = saveZoom(value);
+    this.cam.zoom = this.preferredZoom;
   }
 
   private movePlayer(dt: number): void {
@@ -218,23 +227,23 @@ export class Game {
     for (const z of this.zombies) {
       const dx = this.player.gx - z.gx;
       const dy = this.player.gy - z.gy;
-      let sx = (dx - dy) * 64;
-      let sy = (dx + dy) * 32;
+      let sx = (dx - dy) * HW;
+      let sy = (dx + dy) * HH;
       for (const o of this.zombies) {
         if (o === z) continue;
         const dist = screenDist(z.gx, z.gy, o.gx, o.gy);
-        if (dist > 0 && dist < 36) {
+        if (dist > 0 && dist < 36 * (TW / 128)) {
           const odx = z.gx - o.gx;
           const ody = z.gy - o.gy;
-          sx += ((odx - ody) * 64 / dist) * 40;
-          sy += ((odx + ody) * 32 / dist) * 40;
+          sx += ((odx - ody) * HW / dist) * 40 * (TW / 128);
+          sy += ((odx + ody) * HH / dist) * 40 * (TW / 128);
         }
       }
       const len = Math.hypot(sx, sy) || 1;
       const step = screenDeltaToGrid((sx / len) * z.speed * dt, (sy / len) * z.speed * dt);
       this.move(z, step.gx, step.gy, z.radius);
       const touch = screenDist(z.gx, z.gy, this.player.gx, this.player.gy);
-      if (touch < z.hitR + 14) {
+      if (touch < z.hitR + 14 * (TW / 128)) {
         this.hp -= (z.kind === 'brute' ? 14 : 8) * dt * Math.min(scale, 2.2);
         this.playerHurt = 0.12;
         this.shake = Math.max(this.shake, 3);
@@ -263,8 +272,8 @@ export class Game {
     }
     const dx = best.gx - this.player.gx;
     const dy = best.gy - this.player.gy;
-    const sx = (dx - dy) * 64;
-    const sy = (dx + dy) * 32;
+    const sx = (dx - dy) * HW;
+    const sy = (dx + dy) * HH;
     const base = Math.atan2(sy, sx);
     this.aim = base;
     if (this.fireCd > 0) return;
@@ -273,8 +282,8 @@ export class Game {
     const mid = (this.shots - 1) / 2;
     for (let i = 0; i < this.shots; i++) {
       const ang = base + (i - mid) * spread;
-      const vel = screenDeltaToGrid(Math.cos(ang) * 740, Math.sin(ang) * 740);
-      const nose = screenDeltaToGrid(Math.cos(ang) * 18, Math.sin(ang) * 18);
+      const vel = screenDeltaToGrid(Math.cos(ang) * 740 * (TW / 128), Math.sin(ang) * 740 * (TW / 128));
+      const nose = screenDeltaToGrid(Math.cos(ang) * 18 * (TW / 128), Math.sin(ang) * 18 * (TW / 128));
       this.bullets.push({
         gx: this.player.gx + nose.gx,
         gy: this.player.gy + nose.gy,
@@ -333,17 +342,18 @@ export class Game {
       if (d < this.magnet) {
         const dx = this.player.gx - g.gx;
         const dy = this.player.gy - g.gy;
-        const sx = (dx - dy) * 64;
-        const sy = (dx + dy) * 32;
+        const sx = (dx - dy) * HW;
+        const sy = (dx + dy) * HH;
         const len = Math.hypot(sx, sy) || 1;
-        const delta = screenDeltaToGrid((sx / len) * 280 * dt, (sy / len) * 280 * dt);
+        const pull = 280 * (TW / 128);
+        const delta = screenDeltaToGrid((sx / len) * pull * dt, (sy / len) * pull * dt);
         g.gx += delta.gx;
         g.gy += delta.gy;
       }
       return true;
     });
     for (const p of this.pickups) {
-      if (screenDist(p.gx, p.gy, this.player.gx, this.player.gy) < 30) {
+      if (screenDist(p.gx, p.gy, this.player.gx, this.player.gy) < 30 * (TW / 128)) {
         this.hp = Math.min(this.maxHp, this.hp + p.heal);
         p.heal = -1;
       }
@@ -384,7 +394,7 @@ export class Game {
       else if (edge === 1) gx = this.map.cols - 0.45;
       else if (edge === 2) gy = 0.45;
       else gy = this.map.rows - 0.45;
-      if (screenDist(gx, gy, this.player.gx, this.player.gy) < 160) continue;
+      if (screenDist(gx, gy, this.player.gx, this.player.gy) < 160 * (TW / 128)) continue;
       if (!fits(gx, gy, spec.radius, this.index.solid, this.map.cols, this.map.rows)) continue;
       this.zombies.push({ ...spec, gx, gy, phase: Math.random() * 6 });
       return;
@@ -411,7 +421,17 @@ export class Game {
     this.zombies = this.zombies.filter((z) => z.hp > 0);
   }
 
+  adoptMap(map: TownMap): void {
+    this.map = map;
+    this.restart();
+    const p = gridToWorld(this.player.gx, this.player.gy);
+    this.cam.x = p.x;
+    this.cam.y = p.y;
+    this.cam.zoom = this.preferredZoom;
+  }
+
   restart(): void {
+    this.rebuild();
     this.zombies = [];
     this.bullets = [];
     this.gems = [];
@@ -424,14 +444,14 @@ export class Game {
     this.xpNext = 5;
     this.hp = 100;
     this.maxHp = 100;
-    this.speed = 220;
+    this.speed = 220 * (TW / 128);
     this.fireInterval = 0.45;
     this.fireCd = 0;
     this.bulletDamage = 1;
     this.shots = 1;
-    this.range = 320;
-    this.magnet = 130;
-    this.pickup = 34;
+    this.range = 320 * (TW / 128);
+    this.magnet = 130 * (TW / 128);
+    this.pickup = 34 * (TW / 128);
     this.over = false;
     this.offer = null;
     this.placePlayer();
@@ -466,18 +486,22 @@ function pickKind(time: number): Zombie['kind'] {
 function zombieSpec(kind: Zombie['kind'], time: number): Omit<Zombie, 'gx' | 'gy' | 'phase'> {
   const hpScale = 1 + time / 90;
   if (kind === 'runner') {
-    return { kind, hp: 2 * hpScale, maxHp: 2 * hpScale, speed: 145, radius: 0.18, hitR: 16, color: '#b7c46a', skin: '#d7d39a', scale: 0.85, hit: 0 };
+    return { kind, hp: 2 * hpScale, maxHp: 2 * hpScale, speed: 145 * (TW / 128), radius: 0.18, hitR: 16 * (TW / 128), color: '#b7c46a', skin: '#d7d39a', scale: 0.85, hit: 0 };
   }
   if (kind === 'brute') {
-    return { kind, hp: 12 * hpScale, maxHp: 12 * hpScale, speed: 58, radius: 0.32, hitR: 26, color: '#3f5c45', skin: '#8d9a78', scale: 1.35, hit: 0 };
+    return { kind, hp: 12 * hpScale, maxHp: 12 * hpScale, speed: 58 * (TW / 128), radius: 0.32, hitR: 26 * (TW / 128), color: '#3f5c45', skin: '#8d9a78', scale: 1.35, hit: 0 };
   }
-  return { kind, hp: 3 * hpScale, maxHp: 3 * hpScale, speed: 78, radius: 0.22, hitR: 18, color: '#6d8f5e', skin: '#c5c09a', scale: 1, hit: 0 };
+  return { kind, hp: 3 * hpScale, maxHp: 3 * hpScale, speed: 78 * (TW / 128), radius: 0.22, hitR: 18 * (TW / 128), color: '#6d8f5e', skin: '#c5c09a', scale: 1, hit: 0 };
 }
 
 export async function preloadUsed(map: TownMap): Promise<void> {
   const urls = new Set<string>();
+  for (const name of Object.keys(catalog.tiles)) urls.add(groundUrl(name));
   for (let y = 0; y < map.rows; y++) {
-    for (let x = 0; x < map.cols; x++) urls.add(groundUrl(groundTile(map, x, y)));
+    for (let x = 0; x < map.cols; x++) {
+      const id = groundTile(map, x, y);
+      if (!id.startsWith('mix:')) urls.add(groundUrl(id));
+    }
   }
   for (const m of map.marks) urls.add(decalUrl(m.name));
   for (const d of map.decals) {
