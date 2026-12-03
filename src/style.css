@@ -953,7 +953,6 @@ input:focus-visible {
   z-index: 4;
   display: flex;
   flex-direction: column;
-  font-size: 0.9em;
   background: linear-gradient(180deg, rgba(22, 28, 19, 0.97), rgba(12, 15, 11, 0.98));
   border-top: 1px solid var(--line);
   border-radius: 1.1em 1.1em 0 0;
@@ -962,6 +961,9 @@ input:focus-visible {
 }
 
 #editor[hidden] { display: none; }
+
+/* Smaller text inside, but #editor itself keeps the frame's em so --side matches the canvas. */
+#editor > * { font-size: 0.9em; }
 
 @keyframes sheet-up { from { transform: translateY(40%); opacity: 0; } }
 
@@ -1153,6 +1155,39 @@ input:focus-visible {
   background: rgba(0, 0, 0, 0.25);
   border: 1px dashed var(--line-2);
 }
+
+/* ---------- Desktop editor: full window, sidebar on the right ---------- */
+
+@media (min-width: 900px) and (orientation: landscape) {
+  #phone.editing {
+    --side: min(24em, 38vw);
+    width: 100vw;
+    box-shadow: none;
+  }
+
+  #phone.editing #view { width: calc(100% - var(--side)); }
+
+  #phone.editing #banner { left: calc((100% - var(--side)) / 2); }
+
+  #phone.editing #modal { right: var(--side); }
+
+  #editor {
+    left: auto;
+    top: 0;
+    width: var(--side, 24em);
+    height: 100%;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: -1em 0 2.5em rgba(0, 0, 0, 0.45);
+    animation-name: sheet-in;
+  }
+
+  #editor .grip { display: none; }
+  #editor header { padding-top: 0.9em; }
+}
+
+@keyframes sheet-in { from { transform: translateX(30%); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
