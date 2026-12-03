@@ -1,8 +1,6 @@
-import { assetUrl, catalog, decalUrl, fxUrl, image } from './catalog';
+import { assetUrl, catalog, decalUrl, fxUrl, groundUrl, image } from './catalog';
 import { HH, HW, TH, TW, worldToScreen, type View } from './iso';
-import { cellCorners, wallSpriteName } from './mapdata';
-import { buildTileIndex, sharedEdgeAgrees, type EdgeDir } from './terrain';
-import { terrainCanvas, terrainEntry } from './terrainDraw';
+import { groundTile, wallSpriteName } from './mapdata';
 import type { Camera, LayerId, TownMap } from './types';
 import type { Bullet, FxBurst, Game, Gem, Pickup, Zombie } from './game';
 
@@ -18,13 +16,11 @@ export interface Ghost {
 export interface DrawOpts {
   hidden: Set<LayerId>;
   showGrid: boolean;
-  debugTerrain: boolean;
   hover: { cx: number; cy: number } | null;
   ghost: Ghost | null;
-  preview?: { cx: number; cy: number }[] | null;
 }
 
-const NONE: DrawOpts = { hidden: new Set(), showGrid: false, debugTerrain: false, hover: null, ghost: null };
+const NONE: DrawOpts = { hidden: new Set(), showGrid: false, hover: null, ghost: null };
 
 function cull(x: number, y: number, w: number, h: number, view: View, margin = 280): boolean {
   return x + w < -margin || y + h < -margin || x > view.w + margin || y > view.h + margin;
@@ -94,15 +90,11 @@ export function drawWorld(
       for (let x = 0; x < map.cols; x++) {
         const y = sum - x;
         if (y < 0 || y >= map.rows) continue;
-        const tile = terrainCanvas(cellCorners(map, x, y));
+        const name = groundTile(map, x, y);
+        const img = image(groundUrl(name));
         const top = screen(x, y);
-        const pad = 1.25;
-        const dw = TW * zoom + pad;
-        const dh = TH * zoom + pad;
-        const dx = Math.round(top.x - HW * zoom - pad / 2);
-        const dy = Math.round(top.y - pad / 2);
-        if (cull(dx, dy, dw, dh, view)) continue;
-        if (tile) ctx.drawImage(tile, dx, dy, dw, dh);
+        if (cull(top.x - HW * zoom, top.y, TW * zoom, TH * zoom, view)) continue;
+        if (img) ctx.drawImage(img, top.x - HW * zoom, top.y, TW * zoom, TH * zoom);
       }
     }
   }
@@ -116,84 +108,8 @@ export function drawWorld(
     }
   }
 
-  if (!opts.hidden.has('decals')) {
-    for (const d of map.decals) {
-      const def = catalog.decals[d.name];
-      const img = def ? image(assetUrl('decals', def.file)) : null;
-      if (!def || !img) continue;
-      const p = screen(d.gx, d.gy);
-      if (cull(p.x - def.anchor[0] * zoom, p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view)) continue;
-      drawSprite(ctx, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
-    }
-  }
-
-  const batch: Sorted[] = [];
-  const now = performance.now();
-
-  const pushObject = (cat: string, name: string, gx: number, gy: number, layer: LayerId) => {
-    if (opts.hidden.has(layer)) return;
-    const def = cat === 'barricades' ? catalog.walls[name] : catalog.objects[cat as 'buildings']?.[name];
-    if (!def) return;
-    const fp = def.footprint ?? [1, 1];
-    const depth = gx + gy + fp[0] + fp[1];
-    batch.push({
-      depth,
-      draw: (c) => {
-        const img = image(assetUrl(cat, def.file));
-        const p = screen(gx + fp[0], gy + fp[1]);
-        if (!img) return;
-        if (cull(p.x - def.anchor[0] * zoom, p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view, 480)) return;
-        drawSprite(c, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
-        if (def.fx_points) {
-          for (const [fxName, off] of Object.entries(def.fx_points)) {
-            drawFx(c, fxName, p.x + off[0] * zoom, p.y + off[1] * zoom, now, zoom);
-          }
-        }
-      },
-    });
-  };
-
-  for (const o of map.objects) pushObject(o.cat, o.name, o.gx, o.gy, o.cat);
-  if (!opts.hidden.has('barricades')) {
-    for (const w of map.walls) pushObject('barricades', wallSpriteName(map, w), w.gx, w.gy, 'barricades');
-  }
-
-  for (const gem of game.gems) {
-    batch.push({
-      depth: gem.gx + gem.gy + 0.2,
-      draw: (c) => drawGem(c, screen(gem.gx, gem.gy), zoom * (TW / 128), now),
-    });
-  }
-  for (const pick of game.pickups) {
-    batch.push({
-      depth: pick.gx + pick.gy + 0.2,
-      draw: (c) => drawPickup(c, screen(pick.gx, pick.gy), zoom * (TW / 128)),
-    });
-  }
-  for (const z of game.zombies) {
-    batch.push({
-      depth: z.gx + z.gy + 0.35,
-      draw: (c) => drawZombie(c, z, screen(z.gx, z.gy), zoom, now),
-    });
-  }
-  batch.push({
-    depth: game.player.gx + game.player.gy + 0.4,
-    draw: (c) => drawPlayer(c, game, screen(game.player.gx, game.player.gy), zoom, now),
-  });
-
-  batch.sort((a, b) => a.depth - b.depth);
-  for (const item of batch) item.draw(ctx);
-
-  for (const b of game.bullets) {
-    const p = screen(b.gx, b.gy);
-    ctx.fillStyle = '#ffe08a';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 3.5 * zoom * (TW / 128), 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  for (const fx of game.fx) drawBurst(ctx, fx, screen(fx.gx, fx.gy), now, zoom);
-
+  // Cell lines sit on the ground. Joined barricades cross those lines; drawing the
+  // grid afterwards sliced a white seam through every segment that filled a gap.
   if (opts.showGrid) {
     ctx.save();
     ctx.strokeStyle = 'rgba(255,255,255,0.16)';
@@ -217,21 +133,90 @@ export function drawWorld(
     ctx.restore();
   }
 
-  if (opts.debugTerrain) drawTerrainDebug(ctx, map, cam, view, shakeX, shakeY, zoom);
+  const batch: Sorted[] = [];
+  const now = performance.now();
 
-  if (opts.preview && opts.preview.length) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(120, 190, 255, 0.28)';
-    ctx.strokeStyle = 'rgba(150, 214, 255, 0.95)';
-    ctx.lineWidth = 1.5;
-    for (const cell of opts.preview) {
-      if (cell.cx < 0 || cell.cy < 0 || cell.cx >= map.cols || cell.cy >= map.rows) continue;
-      diamond(ctx, cell.cx, cell.cy, cam, view, shakeX, shakeY);
-      ctx.fill();
-      ctx.stroke();
+  const pushObject = (cat: string, name: string, gx: number, gy: number, layer: LayerId) => {
+    if (opts.hidden.has(layer)) return;
+    const def = cat === 'barricades' ? catalog.walls[name] : catalog.objects[cat as 'buildings']?.[name];
+    if (!def) return;
+    const fp = def.footprint ?? [1, 1];
+    // Centre of the footprint, same order as the reference renderer.
+    const depth = gx + gy + (fp[0] + fp[1]) / 2;
+    batch.push({
+      depth,
+      draw: (c) => {
+        const img = image(assetUrl(cat, def.file));
+        const p = screen(gx + fp[0], gy + fp[1]);
+        if (!img) return;
+        if (cull(p.x - def.anchor[0] * zoom, p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view, 480)) return;
+        drawSprite(c, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+        if (def.fx_points) {
+          for (const [fxName, off] of Object.entries(def.fx_points)) {
+            drawFx(c, fxName, p.x + off[0] * zoom, p.y + off[1] * zoom, now, zoom);
+          }
+        }
+      },
+    });
+  };
+
+  if (!opts.hidden.has('decals')) {
+    for (const d of map.decals) {
+      const def = catalog.decals[d.name];
+      if (!def) continue;
+      batch.push({
+        depth: d.gx + d.gy,
+        draw: (c) => {
+          const img = image(assetUrl('decals', def.file));
+          if (!img) return;
+          const p = screen(d.gx, d.gy);
+          if (cull(p.x - def.anchor[0] * zoom, p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view)) return;
+          drawSprite(c, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+        },
+      });
     }
-    ctx.restore();
   }
+
+  for (const o of map.objects) pushObject(o.cat, o.name, o.gx, o.gy, o.cat);
+  if (!opts.hidden.has('barricades')) {
+    for (const w of map.walls) pushObject('barricades', wallSpriteName(map, w), w.gx, w.gy, 'barricades');
+  }
+
+  for (const gem of game.gems) {
+    batch.push({
+      depth: gem.gx + gem.gy + 0.2,
+      draw: (c) => drawGem(c, screen(gem.gx, gem.gy), zoom, now),
+    });
+  }
+  for (const pick of game.pickups) {
+    batch.push({
+      depth: pick.gx + pick.gy + 0.2,
+      draw: (c) => drawPickup(c, screen(pick.gx, pick.gy), zoom),
+    });
+  }
+  for (const z of game.zombies) {
+    batch.push({
+      depth: z.gx + z.gy + 0.35,
+      draw: (c) => drawZombie(c, z, screen(z.gx, z.gy), zoom, now),
+    });
+  }
+  batch.push({
+    depth: game.player.gx + game.player.gy + 0.4,
+    draw: (c) => drawPlayer(c, game, screen(game.player.gx, game.player.gy), zoom, now),
+  });
+
+  batch.sort((a, b) => a.depth - b.depth);
+  for (const item of batch) item.draw(ctx);
+
+  for (const b of game.bullets) {
+    const p = screen(b.gx, b.gy);
+    ctx.fillStyle = '#ffe08a';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3.5 * zoom, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (const fx of game.fx) drawBurst(ctx, fx, screen(fx.gx, fx.gy), now, zoom);
 
   if (opts.hover && opts.hover.cx >= 0 && opts.hover.cy >= 0 && opts.hover.cx < map.cols && opts.hover.cy < map.rows) {
     ctx.save();
@@ -245,59 +230,6 @@ export function drawWorld(
   }
 
   if (opts.ghost) drawGhost(ctx, opts.ghost, cam, view, shakeX, shakeY, zoom);
-}
-
-const EDGE_SHIFT: Record<EdgeDir, [number, number]> = {
-  n: [0, -1],
-  e: [1, 0],
-  s: [0, 1],
-  w: [-1, 0],
-};
-
-function drawTerrainDebug(
-  ctx: CanvasRenderingContext2D,
-  map: TownMap,
-  cam: Camera,
-  view: View,
-  shakeX: number,
-  shakeY: number,
-  zoom: number,
-): void {
-  if (zoom < 0.65) return;
-  const index = buildTileIndex(catalog.pairs, catalog.tiles);
-  ctx.save();
-  ctx.font = '11px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (let y = 0; y < map.rows; y++) {
-    for (let x = 0; x < map.cols; x++) {
-      const top = worldToScreen(x, y, cam, view, shakeX, shakeY);
-      if (cull(top.x - HW * zoom, top.y, TW * zoom, TH * zoom, view, 0)) continue;
-      const corners = cellCorners(map, x, y);
-      const entry = terrainEntry(corners, false);
-      let fault = false;
-      if (entry?.mode === 'composite') {
-        for (const dir of Object.keys(EDGE_SHIFT) as EdgeDir[]) {
-          const [dx, dy] = EDGE_SHIFT[dir];
-          const nx = x + dx;
-          const ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= map.cols || ny >= map.rows) continue;
-          const neighbor = cellCorners(map, nx, ny);
-          if (terrainEntry(neighbor, false)?.mode !== 'composite') continue;
-          if (!sharedEdgeAgrees(corners, dir, neighbor, index.order)) fault = true;
-        }
-      }
-      const mode = !entry ? 'pending' : entry.fallback ? `${entry.mode} fallback` : entry.mode;
-      const center = worldToScreen(x + 0.5, y + 0.5, cam, view, shakeX, shakeY);
-      ctx.fillStyle = fault ? 'rgba(120, 24, 24, 0.78)' : 'rgba(0, 0, 0, 0.5)';
-      ctx.fillRect(center.x - 46, center.y - 20, 92, 40);
-      ctx.fillStyle = fault ? '#ffb4b4' : '#f4f1e4';
-      ctx.fillText(`${x},${y}`, center.x, center.y - 10);
-      ctx.fillText(corners.join(' '), center.x, center.y + 2);
-      ctx.fillText(fault ? `${mode} edge` : mode, center.x, center.y + 14);
-    }
-  }
-  ctx.restore();
 }
 
 function drawGhost(
@@ -431,7 +363,7 @@ function drawZombie(
   now: number,
 ): void {
   const bob = Math.sin(now / 140 + z.phase) * 2 * zoom;
-  const s = z.scale * zoom * (TW / 128);
+  const s = z.scale * zoom;
   ctx.save();
   ctx.translate(p.x, p.y + bob);
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
@@ -469,33 +401,32 @@ function drawPlayer(
   zoom: number,
   now: number,
 ): void {
-  const bob = Math.sin(now / 160) * (game.moving ? 2 : 0.4) * zoom * (TW / 128);
-  const u = zoom * (TW / 128);
+  const bob = Math.sin(now / 160) * (game.moving ? 2 : 0.4) * zoom;
   ctx.save();
   ctx.translate(p.x, p.y + bob);
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath();
-  ctx.ellipse(0, 2, 12 * u, 6 * u, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 2, 12 * zoom, 6 * zoom, 0, 0, Math.PI * 2);
   ctx.fill();
   if (game.aim) {
     ctx.strokeStyle = 'rgba(255,224,138,0.35)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, -18 * u);
-    ctx.lineTo(Math.cos(game.aim) * 26 * u, Math.sin(game.aim) * 26 * u - 10 * u);
+    ctx.moveTo(0, -18 * zoom);
+    ctx.lineTo(Math.cos(game.aim) * 26 * zoom, Math.sin(game.aim) * 26 * zoom - 10 * zoom);
     ctx.stroke();
   }
   const hurt = game.playerHurt > 0;
   ctx.fillStyle = hurt ? '#f2d2c4' : '#d4653a';
   ctx.beginPath();
-  ctx.ellipse(0, -16 * u, 8 * u, 11 * u, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -16 * zoom, 8 * zoom, 11 * zoom, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = hurt ? '#fff' : '#e6b089';
   ctx.beginPath();
-  ctx.arc(0, -28 * u, 6.5 * u, 0, Math.PI * 2);
+  ctx.arc(0, -28 * zoom, 6.5 * zoom, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#2c241c';
-  ctx.fillRect(-5 * u, -34 * u, 10 * u, 3 * u);
+  ctx.fillRect(-5 * zoom, -34 * zoom, 10 * zoom, 3 * zoom);
   ctx.restore();
 }
 
