@@ -225,7 +225,7 @@ export function drawWorld(
   for (const gem of game.gems) {
     batch.push({
       depth: gem.gx + gem.gy + 0.2,
-      draw: (c) => drawGem(c, screen(gem.gx, gem.gy), zoom * (TW / 128), now),
+      draw: (c) => drawGem(c, screen(gem.gx, gem.gy), zoom * (TW / 128), now, gem.gold),
     });
   }
   for (const pick of game.pickups) {
@@ -240,6 +240,24 @@ export function drawWorld(
       draw: (c) => drawZombie(c, z, screen(z.gx, z.gy), zoom, now),
     });
   }
+  for (const t of game.turrets) {
+    batch.push({
+      depth: t.gx + t.gy + 0.3,
+      draw: (c) => drawTurret(c, screen(t.gx, t.gy), zoom * (TW / 128), t.aim, t.life),
+    });
+  }
+  const decoy = game.decoy;
+  if (decoy) {
+    batch.push({
+      depth: decoy.gx + decoy.gy + 0.4,
+      draw: (c) => {
+        c.save();
+        c.globalAlpha = 0.35 + 0.25 * Math.min(1, decoy.life);
+        drawPlayer(c, game, screen(decoy.gx, decoy.gy), zoom, now);
+        c.restore();
+      },
+    });
+  }
   batch.push({
     depth: game.player.gx + game.player.gy + 0.4,
     draw: (c) => drawPlayer(c, game, screen(game.player.gx, game.player.gy), zoom, now),
@@ -250,10 +268,29 @@ export function drawWorld(
 
   for (const b of game.bullets) {
     const p = screen(b.gx, b.gy);
-    ctx.fillStyle = '#ffe08a';
+    ctx.fillStyle = b.kind === 'shard' ? '#bfe6ff' : b.crit ? '#ff8a3c' : '#ffe08a';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 3.5 * zoom * (TW / 128), 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, (b.crit ? 5 : 3.5) * zoom * (TW / 128), 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  for (const blade of game.blades()) drawBlade(ctx, screen(blade.gx, blade.gy), zoom * (TW / 128), game.sawAngle);
+
+  for (const r of game.rings) {
+    const p = screen(r.gx, r.gy);
+    const k = Math.min(1, (now - r.t0) / (r.life * 1000));
+    const rad = r.r * zoom * (TW / 128) * (0.25 + 0.75 * k);
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 4 * zoom;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, rad, rad * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = (1 - k) * 0.2;
+    ctx.fillStyle = r.color;
+    ctx.fill();
+    ctx.restore();
   }
 
   for (const fx of game.fx) drawBurst(ctx, fx, screen(fx.gx, fx.gy), now, zoom);
@@ -477,15 +514,16 @@ function drawBurst(ctx: CanvasRenderingContext2D, fx: FxBurst, p: { x: number; y
   ctx.restore();
 }
 
-function drawGem(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, zoom: number, now: number): void {
+function drawGem(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, zoom: number, now: number, gold = false): void {
   const bob = Math.sin(now / 180) * 3 * zoom;
   ctx.save();
   ctx.translate(p.x, p.y + bob);
+  if (gold) ctx.scale(1.5, 1.5);
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath();
   ctx.ellipse(0, 6 * zoom, 6 * zoom, 3 * zoom, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#8dff72';
+  ctx.fillStyle = gold ? '#ffd24a' : '#8dff72';
   ctx.beginPath();
   ctx.moveTo(0, -9 * zoom);
   ctx.lineTo(6 * zoom, 0);
@@ -523,11 +561,14 @@ function drawZombie(
   ctx.ellipse(0, 2, 12 * s, 6 * s, 0, 0, Math.PI * 2);
   ctx.fill();
   const flash = z.hit > 0;
-  ctx.fillStyle = flash ? '#f4f1e4' : z.color;
+  const cold = (z.slow ?? 0) > 0;
+  const body = cold ? '#7fb7d6' : z.color;
+  const skin = cold ? '#cfe9f7' : z.skin;
+  ctx.fillStyle = flash ? '#f4f1e4' : body;
   ctx.beginPath();
   ctx.ellipse(0, -16 * s, 9 * s, 12 * s, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = flash ? '#fff' : z.skin;
+  ctx.fillStyle = flash ? '#fff' : skin;
   ctx.beginPath();
   ctx.arc(0, -28 * s, 7 * s, 0, Math.PI * 2);
   ctx.fill();
@@ -535,7 +576,7 @@ function drawZombie(
   ctx.fillRect(-3 * s, -30 * s, 2 * s, 2 * s);
   ctx.fillRect(1.5 * s, -30 * s, 2 * s, 2 * s);
   const swing = Math.sin(now / 100 + z.phase) * 5 * s;
-  ctx.strokeStyle = flash ? '#f4f1e4' : z.color;
+  ctx.strokeStyle = flash ? '#f4f1e4' : body;
   ctx.lineWidth = 3 * s;
   ctx.beginPath();
   ctx.moveTo(-8 * s, -16 * s);
@@ -569,6 +610,14 @@ function drawPlayer(
     ctx.lineTo(Math.cos(game.aim) * 26 * u, Math.sin(game.aim) * 26 * u - 10 * u);
     ctx.stroke();
   }
+  if (game.dashT > 0) {
+    ctx.strokeStyle = 'rgba(98,180,242,0.6)';
+    ctx.lineWidth = 4 * u;
+    ctx.beginPath();
+    ctx.moveTo(-game.dashDir.x * 30 * u, -16 * u - game.dashDir.y * 30 * u);
+    ctx.lineTo(0, -16 * u);
+    ctx.stroke();
+  }
   const hurt = game.playerHurt > 0;
   ctx.fillStyle = hurt ? '#f2d2c4' : '#d4653a';
   ctx.beginPath();
@@ -580,6 +629,53 @@ function drawPlayer(
   ctx.fill();
   ctx.fillStyle = '#2c241c';
   ctx.fillRect(-5 * u, -34 * u, 10 * u, 3 * u);
+  ctx.restore();
+}
+
+function drawBlade(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, u: number, spin: number): void {
+  ctx.save();
+  ctx.translate(p.x, p.y - 14 * u);
+  ctx.rotate(spin * 4);
+  ctx.fillStyle = '#d9dde3';
+  ctx.strokeStyle = '#6b7380';
+  ctx.lineWidth = 1.5 * u;
+  ctx.beginPath();
+  for (let i = 0; i < 12; i++) {
+    const r = (i % 2 ? 6 : 10) * u;
+    const a = (i / 12) * Math.PI * 2;
+    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#6b7380';
+  ctx.beginPath();
+  ctx.arc(0, 0, 2.5 * u, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawTurret(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, u: number, aim: number, life: number): void {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  if (life < 1.5) ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(life * 10));
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 13 * u, 6.5 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#4a4f57';
+  ctx.fillRect(-9 * u, -10 * u, 18 * u, 10 * u);
+  ctx.fillStyle = '#b394ff';
+  ctx.beginPath();
+  ctx.arc(0, -14 * u, 7 * u, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#2c2f35';
+  ctx.lineWidth = 3.5 * u;
+  ctx.beginPath();
+  ctx.moveTo(0, -14 * u);
+  ctx.lineTo(Math.cos(aim) * 16 * u, -14 * u + Math.sin(aim) * 16 * u);
+  ctx.stroke();
   ctx.restore();
 }
 

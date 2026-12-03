@@ -4,7 +4,8 @@ import { Game, input, preloadUsed } from './game';
 import type { View } from './iso';
 import { MAP_KINDS, isMapKind } from './generate';
 import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, levelTitle, renameLevel, reorderLevels, type LevelInfo } from './levels';
-import { icon, upgradeIcon } from './icons';
+import { icon, perkIcons } from './icons';
+import { BRANCHES, leadsTo, type Perk } from './perks';
 import { drawWorld, type DrawOpts } from './render';
 import { loadZoom, ZOOM_MAX, ZOOM_MIN } from './zoom';
 import '@fontsource/creepster/400.css';
@@ -109,6 +110,7 @@ let game: Game | null = null;
 window.addEventListener('keydown', (ev) => {
   if (ev.code === 'Space') ev.preventDefault();
   input.keys.add(ev.code);
+  if ((ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') && !ev.repeat) input.dash = true;
   if (ev.code === 'Space' && !ev.repeat && game && !game.picking) onSpace();
 });
 window.addEventListener('keyup', (ev) => input.keys.delete(ev.code));
@@ -155,7 +157,7 @@ function syncUi(game: Game): void {
   lv.textContent = String(game.level);
   hpText.textContent = `${Math.max(0, Math.ceil(game.hp))} / ${game.maxHp}`;
   hud.classList.toggle('low', game.hp / game.maxHp < 0.3);
-  hint.textContent = 'WASD to move · guns fire on their own · Space opens the editor';
+  hint.textContent = `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own · Space opens the editor`;
   const mapname = hud.querySelector('#mapname') as HTMLElement;
   mapname.textContent = levelTitle(game.levelId);
   if (document.activeElement !== zoomInput) zoomInput.value = game.cam.zoom.toFixed(2);
@@ -184,23 +186,11 @@ function syncUi(game: Game): void {
     sub.textContent = 'Choose a perk';
     const choices = document.createElement('div');
     choices.className = 'choices';
-    game.offer.forEach((upgrade, i) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
+    game.offer.forEach((perk, i) => {
+      const btn = perkCard(game, perk);
       btn.style.setProperty('--i', String(i));
-      const ico = document.createElement('span');
-      ico.className = 'perk-ico';
-      ico.innerHTML = upgradeIcon[upgrade.id] ?? icon.bolt;
-      const text = document.createElement('span');
-      text.className = 'perk-text';
-      const name = document.createElement('b');
-      name.textContent = upgrade.name;
-      const desc = document.createElement('span');
-      desc.textContent = upgrade.desc;
-      text.append(name, desc);
-      btn.append(ico, text);
       btn.addEventListener('click', () => {
-        game.choose(upgrade);
+        game.choose(perk);
         modal.hidden = true;
         shownOffer = -1;
       });
@@ -258,6 +248,67 @@ function syncUi(game: Game): void {
     wrap.append(title, line, actions);
     modal.replaceChildren(wrap);
   }
+}
+
+/** A level-up choice: the perk, its rank, and what taking it leads to. */
+function perkCard(game: Game, perk: Perk): HTMLButtonElement {
+  const branch = BRANCHES[perk.branch];
+  const rank = game.rank(perk.id);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.style.setProperty('--c', branch.color);
+  const ico = document.createElement('span');
+  ico.className = 'perk-ico';
+  ico.innerHTML = perkIcons[perk.icon] ?? icon.bolt;
+  const text = document.createElement('span');
+  text.className = 'perk-text';
+  const head = document.createElement('span');
+  head.className = 'perk-head';
+  const name = document.createElement('b');
+  name.textContent = perk.name;
+  const badge = document.createElement('i');
+  badge.className = 'perk-rank';
+  badge.textContent = rank === 0 ? 'New' : Number.isFinite(perk.max) ? `Rank ${rank + 1}/${perk.max}` : `×${rank + 1}`;
+  head.append(name, badge);
+  const meta = document.createElement('small');
+  meta.className = 'perk-meta';
+  meta.textContent = `${branch.name} · ${perk.capstone ? 'capstone' : `tier ${perk.tier}`}`;
+  const desc = document.createElement('span');
+  desc.className = 'perk-desc';
+  desc.textContent = perk.desc;
+  text.append(head, meta, desc);
+
+  const leads = leadsTo(perk, game.ranks, game.level);
+  const foot = document.createElement('span');
+  foot.className = 'perk-leads';
+  if (leads.length) {
+    const label = document.createElement('span');
+    label.className = 'lead-h';
+    label.textContent = 'Leads to';
+    foot.append(label);
+    for (const lead of leads) {
+      const chip = document.createElement('span');
+      const open = lead.missing.length === 0;
+      chip.className = lead.already ? 'lead' : open ? 'lead open' : 'lead locked';
+      chip.style.setProperty('--lc', BRANCHES[lead.perk.branch].color);
+      const li = document.createElement('span');
+      li.className = 'lead-ico';
+      li.innerHTML = perkIcons[lead.perk.icon] ?? icon.bolt;
+      const ln = document.createElement('span');
+      ln.textContent = lead.perk.name;
+      const note = document.createElement('em');
+      note.textContent = lead.already ? 'open' : open ? 'unlocks now' : `needs ${lead.missing.join(', ')}`;
+      chip.append(li, ln, note);
+      foot.append(chip);
+    }
+  } else if (perk.capstone) {
+    foot.textContent = `Top of the ${branch.name} branch`;
+  } else if (rank + 1 >= perk.max) {
+    foot.textContent = 'Last rank';
+  }
+  if (foot.childNodes.length) text.append(foot);
+  btn.append(ico, text);
+  return btn;
 }
 
 async function boot(): Promise<void> {
