@@ -54,15 +54,33 @@ export interface Stage {
 export const STAGE_LEN = 60;
 /** Seconds between ring bursts in a wave stage. */
 const BURST_EVERY = 20;
+/** The trickle pauses while more than this many zombies are alive. */
+const TRICKLE_CAP = 60;
+/** Every gem is worth this much more xp, so the player levels fast enough to keep up. */
+const GEM_XP = 1.6;
+/** Boss health on top of the normal zombie health scaling, so stage 6 is a real fight. */
+const BOSS_HP = 1.2;
+/** Seconds between boss summons. */
+const SUMMON_EVERY = 5;
+/** From this time (stage 5 on) zombies keep getting tougher, so the last stages stay the hardest. */
+const LATE_START = 240;
+/** Late-game growth: zombie health and bite rise this much per second past LATE_START. */
+const LATE_HP = 1 / 120;
+const LATE_BITE = 1 / 180;
+
+/** How much tougher zombies are past LATE_START (1 before it). */
+function lateScale(time: number, perSec: number): number {
+  return 1 + Math.max(0, time - LATE_START) * perSec;
+}
 
 export const STAGES: Stage[] = [
   { type: 'horde', name: 'The dead stir', desc: 'They are waking up', size: 0 },
-  { type: 'wave', name: 'Surrounded', desc: 'A ring of the dead closes in', size: 22 },
+  { type: 'wave', name: 'Surrounded', desc: 'A ring of the dead closes in', size: 15 },
   { type: 'elite', name: 'Something big', desc: 'An elite is hunting you', size: 1 },
-  { type: 'wave', name: 'The tide', desc: 'A bigger ring closes in', size: 32 },
+  { type: 'wave', name: 'The tide', desc: 'A bigger ring closes in', size: 22 },
   { type: 'elite', name: 'Twin terrors', desc: 'Two elites are hunting you', size: 2 },
   { type: 'boss', name: 'The Abomination', desc: 'Kill the boss', size: 1 },
-  { type: 'wave', name: 'Last stand', desc: 'Hold out to the end', size: 44 },
+  { type: 'wave', name: 'Last stand', desc: 'Hold out to the end', size: 50 },
 ];
 
 /** Developer cheats, kept between visits. */
@@ -565,7 +583,7 @@ export class Game {
       this.move(z, step.gx, step.gy, z.radius);
       const touch = screenDist(z.gx, z.gy, this.player.gx, this.player.gy);
       if (touch < z.hitR + 14 * U) {
-        this.hurtPlayer(z.bite * dt * Math.min(scale, 2.2));
+        this.hurtPlayer(z.bite * dt * Math.min(scale, 2.2) * lateScale(this.time, LATE_BITE));
       }
     }
     this.zombies.push(...summons);
@@ -583,7 +601,7 @@ export class Game {
       this.ring(z, 50, '#c05cff', 0.35);
       return;
     }
-    z.abilityCd = 7;
+    z.abilityCd = SUMMON_EVERY;
     this.ring(z, 140, '#ff5a3c', 0.5);
     this.shake = Math.max(this.shake, 5);
     for (let i = 0; i < 8; i++) {
@@ -699,7 +717,7 @@ export class Game {
   }
 
   private tickPerks(dt: number): void {
-    if (this.rank('regen')) this.hp = Math.min(this.maxHp, this.hp + this.rank('regen') * dt);
+    if (this.rank('regen')) this.hp = Math.min(this.maxHp, this.hp + 2 * this.rank('regen') * dt);
     this.hitrunT = Math.max(0, this.hitrunT - dt);
     this.medicT = Math.max(0, this.medicT - dt);
     if (this.decoy) {
@@ -715,7 +733,7 @@ export class Game {
           if (z.hp <= 0 || (z.sawCd ?? 0) > 0) continue;
           if (screenDist(blade.gx, blade.gy, z.gx, z.gy) > z.hitR + 10 * U) continue;
           z.sawCd = 0.35;
-          this.damage(z, 1 + this.bulletDamage);
+          this.damage(z, 2.5 * (1 + this.bulletDamage));
         }
       }
     }
@@ -808,7 +826,7 @@ export class Game {
         this.shove(z, (b.vx - b.vy) * HW, (b.vx + b.vy) * HH, 14 * U * stop * knock(z));
       }
       const blast = this.rank('explode');
-      if (blast) this.explode(z, b.damage * 0.5, blast >= 2 ? 80 : 55);
+      if (blast) this.explode(z, b.damage / 3, blast >= 2 ? 80 : 55);
       if (b.crit && wasSlow && this.rank('shatter')) {
         for (let i = 0; i < 6; i++) {
           const shard = this.makeBullet(z, (i / 6) * Math.PI * 2 + Math.random() * 0.5, 'shard', 0.28);
@@ -878,14 +896,14 @@ export class Game {
     if (Math.random() < 0.07 + 0.04 * this.rank('lucky')) {
       this.pickups.push({ gx: z.gx + 0.2, gy: z.gy, heal: this.rank('medic') ? 40 : 25 });
     }
-    if (this.rank('leech')) this.hp = Math.min(this.maxHp, this.hp + this.rank('leech'));
+    if (this.rank('leech')) this.hp = Math.min(this.maxHp, this.hp + 2 * this.rank('leech'));
     if (this.rank('hitrun')) this.hitrunT = this.rank('hitrun') >= 2 ? 2.5 : 1.5;
     this.fx.push({ name: 'hit_flash', gx: z.gx, gy: z.gy, t0: performance.now(), life: 8 / 20 });
     if (z.kind === 'brute') this.shake = Math.max(this.shake, 6);
   }
 
   private updateDrops(dt: number): void {
-    const xpMul = (1 + 0.15 * this.rank('xp')) * this.dev.xpMul;
+    const xpMul = GEM_XP * (1 + 0.15 * this.rank('xp')) * this.dev.xpMul;
     this.gems = this.gems.filter((g) => {
       const d = screenDist(g.gx, g.gy, this.player.gx, this.player.gy);
       if (d < this.pickup) {
@@ -929,7 +947,7 @@ export class Game {
 
   private spawn(dt: number): void {
     this.spawnCd -= dt;
-    if (this.spawnCd > 0 || this.zombies.length > 80) return;
+    if (this.spawnCd > 0 || this.zombies.length > TRICKLE_CAP) return;
     // Wave and boss stages ease off the trickle so the set pieces carry them.
     const ease = this.stageInfo.type === 'wave' ? 1.8 : this.stageInfo.type === 'boss' ? 1.4 : 1;
     const interval = Math.max(0.28, 1.15 - this.time / 70) * ease;
@@ -1059,7 +1077,8 @@ function pickKind(time: number): Zombie['kind'] {
 }
 
 function zombieSpec(kind: Zombie['kind'], time: number): Omit<Zombie, 'gx' | 'gy' | 'phase'> {
-  const hpScale = 1 + time / 90;
+  // Health grows with time; x0.75 keeps the early game winnable.
+  const hpScale = 0.75 * (1 + time / 90) * lateScale(time, LATE_HP);
   if (kind === 'runner') {
     return { kind, hp: 2 * hpScale, maxHp: 2 * hpScale, speed: 145 * U, radius: 0.18, hitR: 16 * U, color: '#b7c46a', skin: '#d7d39a', scale: 0.85, hit: 0, bite: 8 };
   }
@@ -1070,7 +1089,7 @@ function zombieSpec(kind: Zombie['kind'], time: number): Omit<Zombie, 'gx' | 'gy
     return { kind, hp: 70 * hpScale, maxHp: 70 * hpScale, speed: 92 * U, radius: 0.32, hitR: 30 * U, color: '#5b3570', skin: '#c9a7d6', scale: 1.7, hit: 0, bite: 22, abilityCd: 3 };
   }
   if (kind === 'boss') {
-    return { kind, hp: 420 * hpScale, maxHp: 420 * hpScale, speed: 62 * U, radius: 0.45, hitR: 46 * U, color: '#6e231d', skin: '#d79a8a', scale: 2.6, hit: 0, bite: 35, abilityCd: 4 };
+    return { kind, hp: 420 * BOSS_HP * hpScale, maxHp: 420 * BOSS_HP * hpScale, speed: 75 * U, radius: 0.45, hitR: 46 * U, color: '#6e231d', skin: '#d79a8a', scale: 2.6, hit: 0, bite: 35, abilityCd: 4 };
   }
   return { kind, hp: 3 * hpScale, maxHp: 3 * hpScale, speed: 78 * U, radius: 0.22, hitR: 18 * U, color: '#6d8f5e', skin: '#c5c09a', scale: 1, hit: 0, bite: 8 };
 }
