@@ -12,7 +12,7 @@ export interface Actor {
 }
 
 export interface Zombie extends Actor {
-  kind: 'walker' | 'runner' | 'brute';
+  kind: 'walker' | 'runner' | 'brute' | 'elite' | 'boss';
   hp: number;
   maxHp: number;
   speed: number;
@@ -31,6 +31,76 @@ export interface Zombie extends Actor {
   /** The dash that last shoulder-charged this zombie. */
   dashHit?: number;
   executed?: boolean;
+  /** Contact damage per second, before the time scale. */
+  bite: number;
+  /** The wave burst this zombie came from, if any. */
+  wave?: number;
+  /** Elite rush / boss summon timer, and seconds of rush left. */
+  abilityCd?: number;
+  rush?: number;
+}
+
+export type StageType = 'horde' | 'wave' | 'elite' | 'boss';
+
+export interface Stage {
+  type: StageType;
+  name: string;
+  desc: string;
+  /** Wave stages: zombies per ring burst. Elite stages: how many elites. */
+  size: number;
+}
+
+/** Seconds per stage. */
+export const STAGE_LEN = 60;
+/** Seconds between ring bursts in a wave stage. */
+const BURST_EVERY = 20;
+
+export const STAGES: Stage[] = [
+  { type: 'horde', name: 'The dead stir', desc: 'They are waking up', size: 0 },
+  { type: 'wave', name: 'Surrounded', desc: 'A ring of the dead closes in', size: 22 },
+  { type: 'elite', name: 'Something big', desc: 'An elite is hunting you', size: 1 },
+  { type: 'wave', name: 'The tide', desc: 'A bigger ring closes in', size: 32 },
+  { type: 'elite', name: 'Twin terrors', desc: 'Two elites are hunting you', size: 2 },
+  { type: 'boss', name: 'The Abomination', desc: 'Kill the boss', size: 1 },
+  { type: 'wave', name: 'Last stand', desc: 'Hold out to the end', size: 44 },
+];
+
+/** Developer cheats, kept between visits. */
+export interface DevOpts {
+  god: boolean;
+  xpMul: number;
+  oneShot: boolean;
+  stats: boolean;
+}
+
+const DEV_KEY = 'zombietown-dev';
+
+function loadDev(): DevOpts {
+  const base: DevOpts = { god: false, xpMul: 1, oneShot: false, stats: true };
+  try {
+    return { ...base, ...(JSON.parse(localStorage.getItem(DEV_KEY) ?? '{}') as Partial<DevOpts>) };
+  } catch {
+    return base;
+  }
+}
+
+export function saveDev(dev: DevOpts): void {
+  try {
+    localStorage.setItem(DEV_KEY, JSON.stringify(dev));
+  } catch {
+    // Storage may be unavailable; the options still apply for this visit.
+  }
+}
+
+/** Brutes, elites and bosses shrug off knockback. */
+function heavy(z: Zombie): boolean {
+  return z.kind === 'brute' || z.kind === 'elite' || z.kind === 'boss';
+}
+
+function knock(z: Zombie): number {
+  if (z.kind === 'boss') return 0.1;
+  if (z.kind === 'elite') return 0.3;
+  return z.kind === 'brute' ? 0.5 : 1;
 }
 
 export interface Bullet extends Actor {
@@ -133,6 +203,28 @@ export class Game {
   playerHurt = 0;
   spawnCd = 0.6;
 
+  // Stages
+  stage = 0;
+  stageT = 0;
+  stageKills = 0;
+  burstCd = 0;
+  waveId = 0;
+  /** The last wave id before this stage began. */
+  stageWave = 0;
+  /** Bumped on each stage start so the UI can announce it. */
+  stageSeq = 0;
+  cleared = false;
+  endless = false;
+  /** Visible world size in screen pixels at zoom 1, set by the frame loop. */
+  viewW = 800;
+  viewH = 600;
+
+  // Dev stats and cheats
+  dev: DevOpts = loadDev();
+  damageDealt = 0;
+  peakZombies = 0;
+  xpGained = 0;
+
   // Perk timers and state
   sawAngle = 0;
   dashT = 0;
@@ -226,7 +318,7 @@ export class Game {
     this.fx = this.fx.filter((f) => now - f.t0 < f.life * 1000);
     this.rings = this.rings.filter((r) => now - r.t0 < r.life * 1000);
 
-    if (this.editing || this.offer || this.over || this.picking) {
+    if (this.editing || this.offer || this.over || this.cleared || this.picking) {
       this.moving = false;
       input.dash = false;
       this.followCamera(dt, true);
@@ -234,6 +326,8 @@ export class Game {
     }
 
     this.time += dt;
+    this.tickStage(dt);
+    if (this.cleared) return;
     this.movePlayer(dt);
     this.followCamera(dt, false);
     this.updateZombies(dt);
@@ -243,6 +337,139 @@ export class Game {
     this.updateDrops(dt);
     this.spawn(dt);
     this.hazards(dt);
+    this.peakZombies = Math.max(this.peakZombies, this.zombies.length);
+  }
+
+  get stageInfo(): Stage {
+    return STAGES[this.stage] ?? STAGES[STAGES.length - 1]!;
+  }
+
+  /** Living zombies from the current stage's wave bursts. */
+  get waveLeft(): number {
+    let n = 0;
+    for (const z of this.zombies) if (z.wave !== undefined && z.wave > this.stageWave && z.hp > 0) n++;
+    return n;
+  }
+
+  /** Living elites and bosses. */
+  get bigOnes(): Zombie[] {
+    return this.zombies.filter((z) => (z.kind === 'elite' || z.kind === 'boss') && z.hp > 0);
+  }
+
+  private tickStage(dt: number): void {
+    if (this.time <= dt) this.enterStage(0);
+    this.stageT += dt;
+    if (this.stageT >= STAGE_LEN) {
+      if (this.stage < STAGES.length - 1) {
+        this.enterStage(this.stage + 1);
+      } else if (!this.endless) {
+        this.cleared = true;
+        this.time = Math.round(this.time);
+        return;
+      } else {
+        this.stageT -= STAGE_LEN;
+      }
+    }
+    if (this.stageInfo.type === 'wave') {
+      this.burstCd -= dt;
+      if (this.burstCd <= 0) {
+        this.burstCd = BURST_EVERY;
+        const extra = this.endless ? Math.floor((this.time - STAGES.length * STAGE_LEN) / 20) * 4 : 0;
+        this.ringBurst(this.stageInfo.size + Math.max(0, extra));
+      }
+    }
+  }
+
+  private enterStage(i: number): void {
+    this.stage = i;
+    this.stageT = 0;
+    this.stageKills = 0;
+    this.stageSeq += 1;
+    this.burstCd = 0;
+    this.stageWave = this.waveId;
+    const st = this.stageInfo;
+    if (st.type === 'elite') for (let n = 0; n < st.size; n++) this.spawnAt('elite', this.offscreenSpot(0.32, n * Math.PI));
+    if (st.type === 'boss') this.spawnAt('boss', this.offscreenSpot(0.45));
+  }
+
+  /** Skip to the next stage, moving the clock with it. */
+  skipStage(): void {
+    if (this.over || this.cleared) return;
+    this.time += STAGE_LEN - this.stageT;
+    this.stageT = STAGE_LEN;
+    this.tickStage(0);
+  }
+
+  killAll(): void {
+    for (const z of this.zombies) this.damage(z, z.hp + 1);
+    this.zombies = this.zombies.filter((z) => z.hp > 0);
+  }
+
+  levelUpNow(): void {
+    if (this.offer || this.over) return;
+    this.gainXp(this.xpNext - this.xp);
+  }
+
+  keepGoing(): void {
+    this.cleared = false;
+    this.endless = true;
+    this.stageT = 0;
+    this.stageSeq += 1;
+  }
+
+  /** Radius, in screen pixels at zoom 1, just past the corner of the view. */
+  private get offscreenR(): number {
+    return Math.hypot(this.viewW, this.viewH) / 2 / Math.max(0.05, this.cam.zoom) + 50 * U;
+  }
+
+  /** A spot off screen, on the map, that fits a zombie of this radius. */
+  private offscreenSpot(radius: number, angle = Math.random() * Math.PI * 2): Actor | null {
+    const R = this.offscreenR;
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const a = angle + attempt * 0.9;
+      const r = R * (1 + (attempt % 3) * 0.15);
+      const spot = this.clampedSpot(a, r);
+      if (screenDist(spot.gx, spot.gy, this.player.gx, this.player.gy) < R * 0.55) continue;
+      if (fits(spot.gx, spot.gy, radius, this.index, this.map.cols, this.map.rows)) return spot;
+    }
+    return null;
+  }
+
+  /** A point at screen angle `a`, `r` screen pixels from the player, kept on the map. */
+  private clampedSpot(a: number, r: number): Actor {
+    const d = screenDeltaToGrid(Math.cos(a) * r, Math.sin(a) * r);
+    return {
+      gx: Math.min(this.map.cols - 0.45, Math.max(0.45, this.player.gx + d.gx)),
+      gy: Math.min(this.map.rows - 0.45, Math.max(0.45, this.player.gy + d.gy)),
+    };
+  }
+
+  /** Drop a ring of zombies around the player, just off screen. */
+  private ringBurst(count: number): void {
+    this.waveId += 1;
+    const R = this.offscreenR;
+    const room = Math.max(0, 220 - this.zombies.length);
+    const n = Math.min(count, room);
+    const offset = Math.random() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const kind = pickKind(this.time);
+      const spec = zombieSpec(kind, this.time);
+      const base = offset + (i / n) * Math.PI * 2;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const a = base + (attempt % 2 ? 1 : -1) * attempt * 0.05;
+        const spot = this.clampedSpot(a, R * (1 + attempt * 0.04));
+        if (!fits(spot.gx, spot.gy, spec.radius, this.index, this.map.cols, this.map.rows)) continue;
+        this.zombies.push({ ...spec, ...spot, phase: Math.random() * 6, wave: this.waveId });
+        break;
+      }
+    }
+  }
+
+  private spawnAt(kind: Zombie['kind'], spot: Actor | null): Zombie | null {
+    if (!spot) return null;
+    const z: Zombie = { ...zombieSpec(kind, this.time), gx: spot.gx, gy: spot.gy, phase: Math.random() * 6 };
+    this.zombies.push(z);
+    return z;
   }
 
   private followCamera(dt: number, loose: boolean): void {
@@ -298,7 +525,7 @@ export class Game {
           this.damage(z, 3);
           const dx = z.gx - this.player.gx;
           const dy = z.gy - this.player.gy;
-          this.shove(z, (dx - dy) * HW, (dx + dy) * HH, (z.kind === 'brute' ? 25 : 50) * U);
+          this.shove(z, (dx - dy) * HW, (dx + dy) * HH, 50 * U * knock(z));
         }
       }
       return;
@@ -314,8 +541,10 @@ export class Game {
   private updateZombies(dt: number): void {
     const scale = 1 + this.time / 80;
     const target = this.decoy ?? this.player;
+    const summons: Zombie[] = [];
     for (const z of this.zombies) {
       if (z.slow) z.slow = Math.max(0, z.slow - dt);
+      if (z.kind === 'elite' || z.kind === 'boss') this.ability(z, dt, summons);
       const dx = target.gx - z.gx;
       const dy = target.gy - z.gy;
       let sx = (dx - dy) * HW;
@@ -331,19 +560,45 @@ export class Game {
         }
       }
       const len = Math.hypot(sx, sy) || 1;
-      const speed = z.speed * (z.slow ? 1 - (z.slowAmt ?? 0) : 1);
+      const speed = z.speed * (z.slow ? 1 - (z.slowAmt ?? 0) : 1) * ((z.rush ?? 0) > 0 ? 3 : 1);
       const step = screenDeltaToGrid((sx / len) * speed * dt, (sy / len) * speed * dt);
       this.move(z, step.gx, step.gy, z.radius);
       const touch = screenDist(z.gx, z.gy, this.player.gx, this.player.gy);
       if (touch < z.hitR + 14 * U) {
-        this.hurtPlayer((z.kind === 'brute' ? 14 : 8) * dt * Math.min(scale, 2.2));
+        this.hurtPlayer(z.bite * dt * Math.min(scale, 2.2));
       }
     }
+    this.zombies.push(...summons);
     this.checkDeath();
   }
 
+  /** Elites rush the player now and then; the boss calls in walkers. */
+  private ability(z: Zombie, dt: number, out: Zombie[]): void {
+    z.rush = Math.max(0, (z.rush ?? 0) - dt);
+    z.abilityCd = (z.abilityCd ?? 3) - dt;
+    if (z.abilityCd > 0) return;
+    if (z.kind === 'elite') {
+      z.abilityCd = 4.5;
+      z.rush = 0.7;
+      this.ring(z, 50, '#c05cff', 0.35);
+      return;
+    }
+    z.abilityCd = 7;
+    this.ring(z, 140, '#ff5a3c', 0.5);
+    this.shake = Math.max(this.shake, 5);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const d = screenDeltaToGrid(Math.cos(a) * 90 * U, Math.sin(a) * 90 * U);
+      const spec = zombieSpec(i % 4 === 0 ? 'runner' : 'walker', this.time);
+      const gx = z.gx + d.gx;
+      const gy = z.gy + d.gy;
+      if (!fits(gx, gy, spec.radius, this.index, this.map.cols, this.map.rows)) continue;
+      out.push({ ...spec, gx, gy, phase: Math.random() * 6 });
+    }
+  }
+
   private hurtPlayer(amount: number): void {
-    if (this.dashT > 0) return;
+    if (this.dashT > 0 || this.dev.god) return;
     let dmg = amount * (1 - 0.15 * this.rank('skin'));
     if (this.moving) dmg *= 1 - 0.1 * this.rank('dodge');
     this.hp -= dmg;
@@ -352,6 +607,7 @@ export class Game {
   }
 
   private checkDeath(): void {
+    if (this.dev.god) this.hp = Math.max(this.hp, 1);
     if (this.hp > 0) return;
     if (this.rank('wind') && !this.windUsed) {
       this.windUsed = true;
@@ -362,7 +618,7 @@ export class Game {
         if (screenDist(z.gx, z.gy, this.player.gx, this.player.gy) > 240 * U) continue;
         const dx = z.gx - this.player.gx;
         const dy = z.gy - this.player.gy;
-        this.shove(z, (dx - dy) * HW, (dx + dy) * HH, 140 * U);
+        this.shove(z, (dx - dy) * HW, (dx + dy) * HH, 140 * U * knock(z));
       }
       return;
     }
@@ -549,7 +805,7 @@ export class Game {
       }
       const stop = this.rank('stop');
       if (stop && z.hp > 0) {
-        this.shove(z, (b.vx - b.vy) * HW, (b.vx + b.vy) * HH, 14 * U * stop * (z.kind === 'brute' ? 0.5 : 1));
+        this.shove(z, (b.vx - b.vy) * HW, (b.vx + b.vy) * HH, 14 * U * stop * knock(z));
       }
       const blast = this.rank('explode');
       if (blast) this.explode(z, b.damage * 0.5, blast >= 2 ? 80 : 55);
@@ -562,7 +818,7 @@ export class Game {
         this.ring(z, 50, '#9fd8ff', 0.3);
       }
     }
-    if (this.rank('exec') && z.hp > 0 && z.hp < z.maxHp * 0.15) {
+    if (this.rank('exec') && z.kind !== 'boss' && z.hp > 0 && z.hp < z.maxHp * 0.15) {
       z.executed = true;
       this.damage(z, z.hp + 1);
     }
@@ -598,6 +854,8 @@ export class Game {
 
   private damage(z: Zombie, amount: number): void {
     if (z.hp <= 0) return;
+    if (this.dev.oneShot) amount = Math.max(amount, z.hp);
+    this.damageDealt += Math.min(amount, z.hp);
     z.hp -= amount;
     z.hit = 0.08;
     if (z.hp <= 0) this.kill(z);
@@ -607,8 +865,15 @@ export class Game {
     if (z.hp < -50) return;
     z.hp = -999;
     this.kills += 1;
-    const brute = z.kind === 'brute';
-    this.gems.push({ gx: z.gx, gy: z.gy, value: brute ? (z.executed ? 6 : 3) : 1 });
+    this.stageKills += 1;
+    const brute = heavy(z);
+    const value = z.kind === 'boss' ? 60 : z.kind === 'elite' ? 15 : z.kind === 'brute' ? 3 : 1;
+    this.gems.push({ gx: z.gx, gy: z.gy, value: z.executed ? value * 2 : value, gold: value >= 15 });
+    if (z.kind === 'elite' || z.kind === 'boss') {
+      this.pickups.push({ gx: z.gx - 0.3, gy: z.gy + 0.2, heal: 40 });
+      this.ring(z, z.kind === 'boss' ? 320 : 160, '#ffcc2e', 0.6);
+      this.shake = z.kind === 'boss' ? 14 : 9;
+    }
     if (this.rank('jackpot') && Math.random() < 0.05) this.gems.push({ gx: z.gx - 0.2, gy: z.gy, value: 10, gold: true });
     if (Math.random() < 0.07 + 0.04 * this.rank('lucky')) {
       this.pickups.push({ gx: z.gx + 0.2, gy: z.gy, heal: this.rank('medic') ? 40 : 25 });
@@ -616,11 +881,11 @@ export class Game {
     if (this.rank('leech')) this.hp = Math.min(this.maxHp, this.hp + this.rank('leech'));
     if (this.rank('hitrun')) this.hitrunT = this.rank('hitrun') >= 2 ? 2.5 : 1.5;
     this.fx.push({ name: 'hit_flash', gx: z.gx, gy: z.gy, t0: performance.now(), life: 8 / 20 });
-    if (brute) this.shake = 6;
+    if (z.kind === 'brute') this.shake = Math.max(this.shake, 6);
   }
 
   private updateDrops(dt: number): void {
-    const xpMul = 1 + 0.15 * this.rank('xp');
+    const xpMul = (1 + 0.15 * this.rank('xp')) * this.dev.xpMul;
     this.gems = this.gems.filter((g) => {
       const d = screenDist(g.gx, g.gy, this.player.gx, this.player.gy);
       if (d < this.pickup) {
@@ -652,6 +917,7 @@ export class Game {
 
   private gainXp(value: number): void {
     this.xp += value;
+    this.xpGained += value;
     if (this.xp >= this.xpNext && !this.offer) {
       this.xp -= this.xpNext;
       this.level += 1;
@@ -664,7 +930,9 @@ export class Game {
   private spawn(dt: number): void {
     this.spawnCd -= dt;
     if (this.spawnCd > 0 || this.zombies.length > 80) return;
-    const interval = Math.max(0.28, 1.15 - this.time / 70);
+    // Wave and boss stages ease off the trickle so the set pieces carry them.
+    const ease = this.stageInfo.type === 'wave' ? 1.8 : this.stageInfo.type === 'boss' ? 1.4 : 1;
+    const interval = Math.max(0.28, 1.15 - this.time / 70) * ease;
     this.spawnCd = interval;
     const count = 1 + Math.floor(this.time / 45);
     for (let n = 0; n < count; n++) this.spawnOne();
@@ -689,16 +957,13 @@ export class Game {
   }
 
   private hazards(dt: number): void {
-    if (!this.rank('hazmat') && inHazard(this.index, this.player.gx, this.player.gy)) {
+    if (!this.rank('hazmat') && !this.dev.god && inHazard(this.index, this.player.gx, this.player.gy)) {
       this.hp -= 18 * dt;
       this.playerHurt = 0.1;
       this.checkDeath();
     }
     for (const z of this.zombies) {
-      if (inHazard(this.index, z.gx, z.gy)) {
-        z.hp -= 10 * dt;
-        if (z.hp <= 0) this.kill(z);
-      }
+      if (inHazard(this.index, z.gx, z.gy)) this.damage(z, 10 * dt);
     }
     this.zombies = this.zombies.filter((z) => z.hp > 0);
   }
@@ -749,6 +1014,18 @@ export class Game {
     this.windUsed = false;
     this.over = false;
     this.offer = null;
+    this.stage = 0;
+    this.stageT = 0;
+    this.stageKills = 0;
+    this.burstCd = 0;
+    this.waveId = 0;
+    this.stageWave = 0;
+    this.cleared = false;
+    this.endless = false;
+    this.damageDealt = 0;
+    this.peakZombies = 0;
+    this.xpGained = 0;
+    this.spawnCd = 0.6;
     this.placePlayer();
   }
 
@@ -784,12 +1061,18 @@ function pickKind(time: number): Zombie['kind'] {
 function zombieSpec(kind: Zombie['kind'], time: number): Omit<Zombie, 'gx' | 'gy' | 'phase'> {
   const hpScale = 1 + time / 90;
   if (kind === 'runner') {
-    return { kind, hp: 2 * hpScale, maxHp: 2 * hpScale, speed: 145 * (TW / 128), radius: 0.18, hitR: 16 * (TW / 128), color: '#b7c46a', skin: '#d7d39a', scale: 0.85, hit: 0 };
+    return { kind, hp: 2 * hpScale, maxHp: 2 * hpScale, speed: 145 * U, radius: 0.18, hitR: 16 * U, color: '#b7c46a', skin: '#d7d39a', scale: 0.85, hit: 0, bite: 8 };
   }
   if (kind === 'brute') {
-    return { kind, hp: 12 * hpScale, maxHp: 12 * hpScale, speed: 58 * (TW / 128), radius: 0.32, hitR: 26 * (TW / 128), color: '#3f5c45', skin: '#8d9a78', scale: 1.35, hit: 0 };
+    return { kind, hp: 12 * hpScale, maxHp: 12 * hpScale, speed: 58 * U, radius: 0.32, hitR: 26 * U, color: '#3f5c45', skin: '#8d9a78', scale: 1.35, hit: 0, bite: 14 };
   }
-  return { kind, hp: 3 * hpScale, maxHp: 3 * hpScale, speed: 78 * (TW / 128), radius: 0.22, hitR: 18 * (TW / 128), color: '#6d8f5e', skin: '#c5c09a', scale: 1, hit: 0 };
+  if (kind === 'elite') {
+    return { kind, hp: 70 * hpScale, maxHp: 70 * hpScale, speed: 92 * U, radius: 0.32, hitR: 30 * U, color: '#5b3570', skin: '#c9a7d6', scale: 1.7, hit: 0, bite: 22, abilityCd: 3 };
+  }
+  if (kind === 'boss') {
+    return { kind, hp: 420 * hpScale, maxHp: 420 * hpScale, speed: 62 * U, radius: 0.45, hitR: 46 * U, color: '#6e231d', skin: '#d79a8a', scale: 2.6, hit: 0, bite: 35, abilityCd: 4 };
+  }
+  return { kind, hp: 3 * hpScale, maxHp: 3 * hpScale, speed: 78 * U, radius: 0.22, hitR: 18 * U, color: '#6d8f5e', skin: '#c5c09a', scale: 1, hit: 0, bite: 8 };
 }
 
 export async function preloadUsed(map: TownMap): Promise<void> {
