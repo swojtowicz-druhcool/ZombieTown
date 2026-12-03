@@ -210,9 +210,8 @@ input:focus-visible {
   z-index: 3;
 }
 
-#hud[hidden], #zoom[hidden], #levels-btn[hidden], #dev-btn[hidden], #dev[hidden], #stats[hidden], #bossbar[hidden] { display: none; }
+#hud[hidden], #levels-btn[hidden], #dev-btn[hidden], #dev[hidden], #stats[hidden], #bossbar[hidden] { display: none; }
 #phone.editing #hud,
-#phone.editing #zoom,
 #phone.editing #levels-btn,
 #phone.editing #dev-btn,
 #phone.editing #dev,
@@ -414,63 +413,6 @@ input:focus-visible {
 
 #levels-btn .ico { color: var(--toxic); }
 #levels-btn:hover { border-color: var(--toxic); color: #fff; }
-
-#zoom {
-  position: absolute;
-  top: calc(3.6em + env(safe-area-inset-top));
-  right: 0.8em;
-  z-index: 4;
-  width: 7.6em;
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-  padding: 0.25em 0.6em;
-  border-radius: 99px;
-  background: rgba(8, 11, 7, 0.78);
-  border: 1px solid var(--line-2);
-  color: var(--muted);
-  font-size: 0.8em;
-  backdrop-filter: blur(4px);
-}
-
-#zoom input {
-  flex: 1;
-  min-width: 0;
-  height: 1.6em;
-  margin: 0;
-  appearance: none;
-  background: transparent;
-  cursor: pointer;
-}
-
-#zoom input::-webkit-slider-runnable-track {
-  height: 0.3em;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.18);
-}
-#zoom input::-moz-range-track {
-  height: 0.3em;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.18);
-}
-#zoom input::-webkit-slider-thumb {
-  appearance: none;
-  width: 1em;
-  height: 1em;
-  margin-top: -0.35em;
-  border-radius: 50%;
-  border: 0;
-  background: var(--toxic);
-  box-shadow: 0 0 0.5em var(--toxic-glow);
-}
-#zoom input::-moz-range-thumb {
-  width: 1em;
-  height: 1em;
-  border-radius: 50%;
-  border: 0;
-  background: var(--toxic);
-  box-shadow: 0 0 0.5em var(--toxic-glow);
-}
 
 /* ---------- Banner (editor) ---------- */
 

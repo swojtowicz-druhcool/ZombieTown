@@ -171,6 +171,21 @@ export function drawWorld(
     ctx.restore();
   }
 
+  // Attack range: a faint circle on the ground around the player. Range is a
+  // screen distance, so it is a true circle on screen, not an iso ellipse.
+  if (!game.editing) {
+    const at = screen(game.player.gx, game.player.gy);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, game.range * zoom, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.025)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   const batch: Sorted[] = [];
   const now = performance.now();
 

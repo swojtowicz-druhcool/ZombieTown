@@ -7,7 +7,6 @@ import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, lev
 import { icon, perkIcons } from './icons';
 import { BRANCHES, leadsTo, type Perk } from './perks';
 import { drawWorld, type DrawOpts } from './render';
-import { loadZoom, ZOOM_MAX, ZOOM_MIN } from './zoom';
 import '@fontsource/creepster/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
@@ -41,10 +40,6 @@ hud.innerHTML = `
     <i class="stage-track"><span></span></i>
   </div>
   <div id="hint"></div>`;
-const zoomCtl = document.createElement('label');
-zoomCtl.id = 'zoom';
-zoomCtl.innerHTML = `${icon.zoom}<input type="range" min="${ZOOM_MIN}" max="${ZOOM_MAX}" step="0.01" value="${loadZoom()}" aria-label="Zoom" />`;
-const zoomInput = zoomCtl.querySelector('input') as HTMLInputElement;
 const stageBanner = document.createElement('div');
 stageBanner.id = 'stage-banner';
 const bossBar = document.createElement('div');
@@ -121,9 +116,8 @@ picker.innerHTML = `
     </form>
   </div>`;
 hud.hidden = true;
-zoomCtl.hidden = true;
 hud.append(stats);
-phone.append(hud, zoomCtl, stageBanner, bossBar, banner, modal, devBtn, dev, levelsBtn, picker, loading);
+phone.append(hud, stageBanner, bossBar, banner, modal, devBtn, dev, levelsBtn, picker, loading);
 
 // The canvas, not the frame: the desktop editor sidebar takes part of the frame.
 const view = (): View => {
@@ -164,15 +158,6 @@ window.addEventListener('mousemove', (ev) => {
   input.y = ev.clientY;
 });
 window.addEventListener('resize', resize);
-zoomInput.addEventListener('input', () => {
-  game?.setZoom(Number(zoomInput.value));
-});
-canvas.addEventListener('wheel', (ev) => {
-  if (!game || game.editing) return;
-  ev.preventDefault();
-  const factor = ev.deltaY < 0 ? 1.08 : 1 / 1.08;
-  game.setZoom(game.cam.zoom * factor);
-}, { passive: false });
 
 devBtn.addEventListener('click', () => {
   dev.hidden = !dev.hidden;
@@ -320,7 +305,6 @@ function syncUi(game: Game): void {
   hint.textContent = `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own · Space opens the editor · \` dev options`;
   const mapname = hud.querySelector('#mapname') as HTMLElement;
   mapname.textContent = levelTitle(game.levelId);
-  if (document.activeElement !== zoomInput) zoomInput.value = game.cam.zoom.toFixed(2);
 
   if (game.picking) {
     modal.hidden = true;
@@ -508,7 +492,6 @@ async function boot(): Promise<void> {
     bossBar.hidden = true;
     stageBanner.classList.remove('on');
     hud.hidden = true;
-    zoomCtl.hidden = true;
     modal.hidden = true;
     picker.hidden = false;
     levelError.textContent = '';
@@ -687,7 +670,6 @@ async function boot(): Promise<void> {
       picker.hidden = true;
       devBtn.hidden = false;
       hud.hidden = false;
-      zoomCtl.hidden = false;
       levelsBtn.hidden = false;
     } catch (err) {
       levelError.textContent = err instanceof Error ? err.message : 'Could not open that level.';
