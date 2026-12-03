@@ -1,4 +1,5 @@
-import { catalog, footprintOf } from './catalog';
+import { catalog, footprintOf, sprite } from './catalog';
+import { placedBoxes, type CollisionBox } from './collision';
 import { buildTileIndex, resolveGround, type CornerTerrains } from './terrain';
 import type { ObjCat, TownMap, Wall } from './types';
 
@@ -76,54 +77,82 @@ export function wallSpriteName(map: TownMap, w: Wall): string {
 }
 
 export interface MapIndex {
-  solid: Set<string>;
-  spikes: Set<string>;
+  /** Solid collision boxes in grid space. */
+  boxes: CollisionBox[];
+  /** Hazard boxes (spikes) in grid space. */
+  hazards: CollisionBox[];
+  /** Cell key to the indexes of the solid boxes that touch it. */
+  buckets: Map<string, number[]>;
+}
+
+function bucketBox(buckets: Map<string, number[]>, b: CollisionBox, index: number): void {
+  // A box edge exactly on a grid line does not reach into the next cell.
+  const x1 = Math.ceil(b.x1) - 1;
+  const y1 = Math.ceil(b.y1) - 1;
+  for (let x = Math.floor(b.x0); x <= Math.max(Math.floor(b.x0), x1); x++) {
+    for (let y = Math.floor(b.y0); y <= Math.max(Math.floor(b.y0), y1); y++) {
+      const k = wallKey(x, y);
+      const list = buckets.get(k);
+      if (list) list.push(index);
+      else buckets.set(k, [index]);
+    }
+  }
 }
 
 export function indexMap(map: TownMap): MapIndex {
-  const solid = new Set<string>();
-  const spikes = new Set<string>();
+  const boxes: CollisionBox[] = [];
+  const hazards: CollisionBox[] = [];
   for (const o of map.objects) {
-    const fp = footprintOf(o.cat, o.name, o.flip);
-    const spike = o.cat === 'camp' && o.name === 'spikes';
-    for (let x = 0; x < fp[0]; x++) {
-      for (let y = 0; y < fp[1]; y++) {
-        const k = wallKey(o.gx + x, o.gy + y);
-        if (spike) spikes.add(k);
-        else solid.add(k);
-      }
-    }
+    const fp = sprite(o.cat, o.name)?.footprint ?? [1, 1];
+    const placed = placedBoxes(o.cat, o.name, fp, o.gx, o.gy, o.flip);
+    if (o.cat === 'camp' && o.name === 'spikes') hazards.push(...placed);
+    else boxes.push(...placed);
   }
-  for (const w of map.walls) solid.add(wallKey(w.gx, w.gy));
-  return { solid, spikes };
+  for (const w of map.walls) {
+    const name = wallSpriteName(map, w);
+    const fp = catalog.walls[name]?.footprint ?? [1, 1];
+    boxes.push(...placedBoxes('barricades', name, fp, w.gx, w.gy));
+  }
+  const buckets = new Map<string, number[]>();
+  boxes.forEach((b, i) => {
+    if (b.x1 - b.x0 > 0 && b.y1 - b.y0 > 0) bucketBox(buckets, b, i);
+  });
+  return { boxes, hazards, buckets };
 }
 
-export function cellBlocks(solid: Set<string>, cols: number, rows: number, x: number, y: number): boolean {
-  if (x < 0 || y < 0 || x >= cols || y >= rows) return true;
-  return solid.has(wallKey(x, y));
+export function emptyIndex(): MapIndex {
+  return { boxes: [], hazards: [], buckets: new Map() };
 }
 
-/** Circle in grid space against blocked cell squares (each cell is the iso diamond). */
+/** True when the grid point stands in a hazard box. */
+export function inHazard(index: MapIndex, gx: number, gy: number): boolean {
+  return index.hazards.some((b) => gx >= b.x0 && gx < b.x1 && gy >= b.y0 && gy < b.y1);
+}
+
+/** Circle in grid space against the map edge and the solid collision boxes. */
 export function fits(
   gx: number,
   gy: number,
   radius: number,
-  solid: Set<string>,
+  index: MapIndex,
   cols: number,
   rows: number,
 ): boolean {
-  const minX = Math.floor(gx - radius);
-  const maxX = Math.floor(gx + radius);
-  const minY = Math.floor(gy - radius);
-  const maxY = Math.floor(gy + radius);
-  for (let x = minX; x <= maxX; x++) {
-    for (let y = minY; y <= maxY; y++) {
-      if (!cellBlocks(solid, cols, rows, x, y)) continue;
-      const cx = Math.max(x, Math.min(gx, x + 1));
-      const cy = Math.max(y, Math.min(gy, y + 1));
-      const dx = gx - cx;
-      const dy = gy - cy;
-      if (dx * dx + dy * dy < radius * radius) return false;
+  if (gx - radius < 0 || gy - radius < 0 || gx + radius > cols || gy + radius > rows) return false;
+  const r2 = radius * radius;
+  for (let x = Math.floor(gx - radius); x <= Math.floor(gx + radius); x++) {
+    for (let y = Math.floor(gy - radius); y <= Math.floor(gy + radius); y++) {
+      const list = index.buckets.get(wallKey(x, y));
+      if (!list) continue;
+      for (const i of list) {
+        const b = index.boxes[i];
+        if (!b) continue;
+        const cx = Math.max(b.x0, Math.min(gx, b.x1));
+        const cy = Math.max(b.y0, Math.min(gy, b.y1));
+        const dx = gx - cx;
+        const dy = gy - cy;
+        if (dx * dx + dy * dy < r2) return false;
+      }
     }
   }
   return true;

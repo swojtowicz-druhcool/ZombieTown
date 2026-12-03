@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deleteLevel, isMapBody, levelPath, listLevels, orderLevels, renameLevel, writeLevel } from './maps-api.mjs';
+import { deleteLevel, isCollisionBody, isMapBody, levelPath, listLevels, orderLevels, readCollision, renameLevel, writeCollision, writeLevel } from './maps-api.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const distDir = path.join(root, 'dist');
@@ -65,6 +65,26 @@ const server = http.createServer(async (req, res) => {
       const levels = orderLevels(data?.ids);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(levels));
+      return;
+    }
+
+    if (pathname === '/__collision') {
+      if (req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(readCollision()));
+        return;
+      }
+      if (req.method === 'POST') {
+        const data = JSON.parse(await readBody(req));
+        if (!isCollisionBody(data)) {
+          res.writeHead(400, { 'Content-Type': 'text/plain' }).end('invalid collision');
+          return;
+        }
+        writeCollision(data);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"ok":true}');
+        return;
+      }
+      res.writeHead(405).end('method not allowed');
       return;
     }
 

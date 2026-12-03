@@ -110,3 +110,39 @@ export function writeLevel(id, data) {
   }
   return file;
 }
+
+const collisionFile = path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets', 'collision.json');
+const collisionKeyRe = /^(buildings|props|vehicles|camp|barricades)\/[a-z0-9_-]{1,60}$/i;
+
+/** Collision boxes per piece, keyed `cat/name`. Missing file means every piece uses its footprint. */
+export function readCollision() {
+  try {
+    return JSON.parse(fs.readFileSync(collisionFile, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+export function isCollisionBody(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  return Object.entries(data).every(
+    ([key, list]) =>
+      collisionKeyRe.test(key) &&
+      Array.isArray(list) &&
+      list.length <= 32 &&
+      list.every(
+        (b) => b && typeof b === 'object' && ['x0', 'y0', 'x1', 'y1'].every((k) => typeof b[k] === 'number' && Number.isFinite(b[k])),
+      ),
+  );
+}
+
+export function writeCollision(data) {
+  const sorted = {};
+  for (const key of Object.keys(data).sort()) {
+    sorted[key] = data[key].map((b) => ({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 }));
+  }
+  const tmp = `${collisionFile}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(sorted, null, 1)}\n`);
+  fs.renameSync(tmp, collisionFile);
+  return collisionFile;
+}

@@ -1,3 +1,4 @@
+import { loadCollision } from './collision';
 import type { FxDef, ObjCat, SpriteDef } from './types';
 
 export const RES = '@256';
@@ -65,6 +66,7 @@ export async function loadCatalog(): Promise<void> {
     getJson('/assets/barricades/barricades.json'),
     getJson('/assets/decals/decals.json'),
     getJson('/assets/fx/fx.json'),
+    loadCollision(),
   ]);
   catalog.pairs = tiles.pairs as [string, string][];
   catalog.tiles = (tiles[RES] ?? {}) as Record<string, GroundTileDef>;

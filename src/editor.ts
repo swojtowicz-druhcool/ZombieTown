@@ -1,4 +1,5 @@
 import { assetUrl, catalog, decalUrl, groundUrl, RES, terrainNames } from './catalog';
+import { mountCollisionEditor } from './collisionEditor';
 import type { Game } from './game';
 import { input } from './game';
 import { screenToGrid, type View } from './iso';
@@ -33,6 +34,7 @@ export const editorDraw: DrawOpts & { active: boolean } = {
   active: false,
   hidden: new Set(),
   showGrid: false,
+  showCollision: false,
   debugTerrain: false,
   hover: null,
   ghost: null,
@@ -60,6 +62,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   let shapeAnchor: { cx: number; cy: number } | null = null;
   let gridOn = true;
   let debugOn = false;
+  let hitsOn = false;
 
   const root = document.createElement('aside');
   root.id = 'editor';
@@ -93,11 +96,17 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
         <button type="button" id="ed-grid">Grid</button>
         <button type="button" id="ed-debug">Terrain debug</button>
       </div>
+      <h3>Collision</h3>
+      <div class="row">
+        <button type="button" id="ed-coll" title="Draw collision boxes for pieces (C)">Edit collision</button>
+        <button type="button" id="ed-hits" title="Show collision boxes on the map (H)">Hitboxes</button>
+      </div>
       <p class="status" id="ed-status">Ready</p>
-      <p class="help">Brush drags. Line and Area drag, then release. Fill replaces a connected patch. Pick samples a cell (Alt-click does this from any tool). M mirrors pieces to face west–east; brush over a placed piece to turn it. Right click erases. Middle mouse or WASD pans. Wheel zooms. Keys 1–9 pick a brush. B, L, R, F, and I select tools. G toggles the grid. F3 toggles terrain debug. Ctrl+Z undoes.</p>
+      <p class="help">Brush drags. Line and Area drag, then release. Fill replaces a connected patch. Pick samples a cell (Alt-click does this from any tool). M mirrors pieces to face west–east; brush over a placed piece to turn it. Right click erases. Middle mouse or WASD pans. Wheel zooms. Keys 1–9 pick a brush. B, L, R, F, and I select tools. G toggles the grid. C edits collision boxes for the selected piece; H shows them on the map. F3 toggles terrain debug. Ctrl+Z undoes.</p>
     </div>`;
   const phone = document.querySelector('#phone');
   (phone ?? document.body).appendChild(root);
+  const coll = mountCollisionEditor((phone as HTMLElement | null) ?? document.body, () => game.rebuild());
 
   const layersEl = root.querySelector('#ed-layers') as HTMLElement;
   const paletteEl = root.querySelector('#ed-palette') as HTMLElement;
@@ -738,6 +747,11 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     delete canvas.dataset.cell;
     finishStroke();
   };
+  canvas.addEventListener('pointerleave', () => {
+    if (!open || painting || erasing || shapeAnchor) return;
+    editorDraw.hover = null;
+    editorDraw.ghost = null;
+  });
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('contextmenu', (ev) => {
@@ -759,13 +773,30 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     game.cam.y = worldY - (sy - view.h / 2) / game.cam.zoom;
   }, { passive: false });
 
+  const openCollision = () => {
+    if (layer === 'barricades') {
+      const name = gate && wallType !== 'sand' ? `${wallType}_gate_${gate}` : `${wallType}_ew`;
+      coll.open('barricades', name);
+    } else if (layer === 'buildings' || layer === 'props' || layer === 'vehicles' || layer === 'camp') {
+      coll.open(layer, piece);
+    } else {
+      coll.open();
+    }
+    if (!hitsOn) {
+      hitsOn = true;
+      syncViewToggles();
+    }
+  };
+
   const syncViewToggles = () => {
     editorDraw.showGrid = open && gridOn;
+    editorDraw.showCollision = open && hitsOn;
     editorDraw.debugTerrain = open && debugOn;
     const gridBtn = root.querySelector('#ed-grid');
     const debugBtn = root.querySelector('#ed-debug');
     if (gridBtn) gridBtn.textContent = gridOn ? 'Grid on' : 'Grid off';
     if (debugBtn) debugBtn.textContent = debugOn ? 'Debug on' : 'Terrain debug';
+    root.querySelector('#ed-hits')?.classList.toggle('on', hitsOn);
   };
   syncViewToggles();
 
@@ -775,6 +806,11 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   });
   root.querySelector('#ed-debug')?.addEventListener('click', () => {
     debugOn = !debugOn;
+    syncViewToggles();
+  });
+  root.querySelector('#ed-coll')?.addEventListener('click', openCollision);
+  root.querySelector('#ed-hits')?.addEventListener('click', () => {
+    hitsOn = !hitsOn;
     syncViewToggles();
   });
   root.querySelector('#ed-undo')?.addEventListener('click', undoOnce);
@@ -795,7 +831,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   });
 
   window.addEventListener('keydown', (ev) => {
-    if (!open || ev.repeat) return;
+    if (!open || ev.repeat || coll.isOpen()) return;
     if (ev.code === 'KeyZ' && (ev.ctrlKey || ev.metaKey) && ev.shiftKey) {
       ev.preventDefault();
       redoOnce();
@@ -820,6 +856,11 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
       setTool('pick');
     } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyM' && canFlip()) {
       setFlip(!flip);
+    } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyC') {
+      openCollision();
+    } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyH') {
+      hitsOn = !hitsOn;
+      syncViewToggles();
     } else if (!ev.ctrlKey && !ev.metaKey && ev.code === 'KeyG') {
       gridOn = !gridOn;
       syncViewToggles();
