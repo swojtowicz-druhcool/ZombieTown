@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-import { deleteLevel, isMapBody, levelPath, listLevels, orderLevels, renameLevel, writeLevel } from './maps-api.mjs';
+import { deleteLevel, isCollisionBody, isMapBody, levelPath, listLevels, orderLevels, readCollision, renameLevel, writeCollision, writeLevel } from './maps-api.mjs';
 
 const assetRoot = path.resolve('assets');
 
@@ -37,6 +37,33 @@ function devFiles(): Plugin {
         } catch {
           res.statusCode = 400;
           res.end('bad order');
+        }
+      });
+      return;
+    }
+    if (pathname === '/__collision' && req.method === 'GET') {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify(readCollision()));
+      return;
+    }
+    if (pathname === '/__collision' && req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+      req.on('end', () => {
+        try {
+          const data: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          if (!isCollisionBody(data)) {
+            res.statusCode = 400;
+            res.end('invalid collision');
+            return;
+          }
+          writeCollision(data as Record<string, { x0: number; y0: number; x1: number; y1: number }[]>);
+          res.setHeader('Content-Type', 'application/json');
+          res.end('{"ok":true}');
+        } catch {
+          res.statusCode = 400;
+          res.end('bad json');
         }
       });
       return;

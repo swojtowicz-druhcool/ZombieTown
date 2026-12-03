@@ -1,7 +1,7 @@
 import { assetUrl, catalog, decalUrl, fxUrl, groundUrl, loadImage } from './catalog';
 import { gridToWorld, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
 import { groundTile } from './mapdata';
-import { fits, indexMap, type MapIndex } from './mapdata';
+import { emptyIndex, fits, inHazard, indexMap, type MapIndex } from './mapdata';
 import type { Camera, TownMap } from './types';
 import { loadZoom, saveZoom } from './zoom';
 
@@ -82,7 +82,7 @@ export class Game {
   gems: Gem[] = [];
   pickups: Pickup[] = [];
   fx: FxBurst[] = [];
-  index: MapIndex = { solid: new Set(), spikes: new Set() };
+  index: MapIndex = emptyIndex();
   time = 0;
   kills = 0;
   level = 1;
@@ -132,7 +132,7 @@ export class Game {
     ];
     for (const [gx, gy] of spots) {
       if (gx === undefined || gy === undefined) continue;
-      if (fits(gx, gy, 0.22, this.index.solid, this.map.cols, this.map.rows)) {
+      if (fits(gx, gy, 0.22, this.index, this.map.cols, this.map.rows)) {
         this.player.gx = gx;
         this.player.gy = gy;
         return;
@@ -141,12 +141,12 @@ export class Game {
   }
 
   private nudge(ent: Actor, radius: number): void {
-    if (fits(ent.gx, ent.gy, radius, this.index.solid, this.map.cols, this.map.rows)) return;
+    if (fits(ent.gx, ent.gy, radius, this.index, this.map.cols, this.map.rows)) return;
     for (let rad = 0.4; rad < 10; rad += 0.4) {
       for (let a = 0; a < 10; a++) {
         const gx = ent.gx + Math.cos((a / 10) * Math.PI * 2) * rad;
         const gy = ent.gy + Math.sin((a / 10) * Math.PI * 2) * rad;
-        if (fits(gx, gy, radius, this.index.solid, this.map.cols, this.map.rows)) {
+        if (fits(gx, gy, radius, this.index, this.map.cols, this.map.rows)) {
           ent.gx = gx;
           ent.gy = gy;
           return;
@@ -156,7 +156,7 @@ export class Game {
   }
 
   private move(ent: Actor, dgx: number, dgy: number, radius: number): void {
-    const { solid } = this.index;
+    const solid = this.index;
     const { cols, rows } = this.map;
     if (fits(ent.gx + dgx, ent.gy + dgy, radius, solid, cols, rows)) {
       ent.gx += dgx;
@@ -394,16 +394,14 @@ export class Game {
       else if (edge === 2) gy = 0.45;
       else gy = this.map.rows - 0.45;
       if (screenDist(gx, gy, this.player.gx, this.player.gy) < 160 * (TW / 128)) continue;
-      if (!fits(gx, gy, spec.radius, this.index.solid, this.map.cols, this.map.rows)) continue;
+      if (!fits(gx, gy, spec.radius, this.index, this.map.cols, this.map.rows)) continue;
       this.zombies.push({ ...spec, gx, gy, phase: Math.random() * 6 });
       return;
     }
   }
 
   private hazards(dt: number): void {
-    const px = Math.floor(this.player.gx);
-    const py = Math.floor(this.player.gy);
-    if (this.index.spikes.has(`${px},${py}`)) {
+    if (inHazard(this.index, this.player.gx, this.player.gy)) {
       this.hp -= 18 * dt;
       this.playerHurt = 0.1;
       if (this.hp <= 0) {
@@ -412,7 +410,7 @@ export class Game {
       }
     }
     for (const z of this.zombies) {
-      if (this.index.spikes.has(`${Math.floor(z.gx)},${Math.floor(z.gy)}`)) {
+      if (inHazard(this.index, z.gx, z.gy)) {
         z.hp -= 10 * dt;
         if (z.hp <= 0) this.kill(z);
       }

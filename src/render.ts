@@ -19,6 +19,7 @@ export interface Ghost {
 export interface DrawOpts {
   hidden: Set<LayerId>;
   showGrid: boolean;
+  showCollision?: boolean;
   debugTerrain: boolean;
   hover: { cx: number; cy: number } | null;
   ghost: Ghost | null;
@@ -257,6 +258,8 @@ export function drawWorld(
 
   for (const fx of game.fx) drawBurst(ctx, fx, screen(fx.gx, fx.gy), now, zoom);
 
+  if (opts.showCollision) drawCollision(ctx, game, screen, zoom);
+
   if (opts.debugTerrain) drawTerrainDebug(ctx, map, cam, view, shakeX, shakeY, zoom);
 
   if (opts.preview && opts.preview.length) {
@@ -285,6 +288,46 @@ export function drawWorld(
   }
 
   if (opts.ghost) drawGhost(ctx, opts.ghost, cam, view, shakeX, shakeY, zoom);
+}
+
+/** Solid boxes in red, hazards in orange, the player's radius in blue. */
+function drawCollision(
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  screen: (gx: number, gy: number) => { x: number; y: number },
+  zoom: number,
+): void {
+  const quad = (b: { x0: number; y0: number; x1: number; y1: number }) => {
+    const pts = [screen(b.x0, b.y0), screen(b.x1, b.y0), screen(b.x1, b.y1), screen(b.x0, b.y1)];
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.lineWidth = 1.5;
+  ctx.fillStyle = 'rgba(255,59,59,0.22)';
+  ctx.strokeStyle = 'rgba(255,90,90,0.95)';
+  for (const b of game.index.boxes) {
+    quad(b);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,160,40,0.22)';
+  ctx.strokeStyle = 'rgba(255,170,60,0.95)';
+  ctx.setLineDash([5, 4]);
+  for (const b of game.index.hazards) {
+    quad(b);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  const p = screen(game.player.gx, game.player.gy);
+  const r = 0.22 * Math.SQRT2 * zoom;
+  ctx.strokeStyle = 'rgba(150,214,255,0.95)';
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y, r * HW, r * HH, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 const EDGE_SHIFT: Record<EdgeDir, [number, number]> = {
