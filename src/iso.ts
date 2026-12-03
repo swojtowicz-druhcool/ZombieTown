@@ -54,6 +54,14 @@ export function screenDeltaToGrid(sx: number, sy: number): { gx: number; gy: num
   return worldToGrid(sx, sy);
 }
 
+/**
+ * Distance across the iso ground, scaled to screen pixels along the horizontal.
+ * Points `r` away lie on the iso ellipse: r wide and r/2 tall on screen.
+ */
+export function groundDist(ax: number, ay: number, bx: number, by: number): number {
+  return HW * Math.SQRT2 * Math.hypot(ax - bx, ay - by);
+}
+
 export function screenDist(ax: number, ay: number, bx: number, by: number): number {
   const dx = ax - bx;
   const dy = ay - by;
