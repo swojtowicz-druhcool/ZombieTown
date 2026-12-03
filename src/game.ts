@@ -178,6 +178,8 @@ const U = TW / 128;
 const BULLET_SPEED = 740 * U;
 const BASE_RANGE = 320 * U;
 const BASE_SPEED = 220 * U;
+/** The range circle fills this much of the view's shorter side. */
+const RANGE_FIT = 0.95;
 
 export class Game {
   map: TownMap;
@@ -259,7 +261,7 @@ export class Game {
 
   constructor(map: TownMap) {
     this.map = map;
-    this.cam = { x: 0, y: 0, zoom: this.preferredZoom };
+    this.cam = { x: 0, y: 0, zoom: this.fitZoom };
     this.rebuild();
     this.placePlayer();
     const p = gridToWorld(this.player.gx, this.player.gy);
@@ -496,7 +498,13 @@ export class Game {
     const k = 1 - Math.pow(0.001, dt);
     this.cam.x += (p.x - this.cam.x) * k;
     this.cam.y += (p.y - this.cam.y) * k;
-    this.cam.zoom += (this.preferredZoom - this.cam.zoom) * k;
+    this.cam.zoom += (this.fitZoom - this.cam.zoom) * k;
+  }
+
+  /** Zoom that just fits the attack range circle in the view, so it grows with the range. */
+  get fitZoom(): number {
+    const half = Math.min(this.viewW, this.viewH) / 2;
+    return Math.max(0.05, (half * RANGE_FIT) / this.range);
   }
 
   setZoom(value: number): void {
@@ -992,7 +1000,7 @@ export class Game {
     const p = gridToWorld(this.player.gx, this.player.gy);
     this.cam.x = p.x;
     this.cam.y = p.y;
-    this.cam.zoom = this.preferredZoom;
+    this.cam.zoom = this.fitZoom;
   }
 
   restart(): void {
