@@ -13,6 +13,7 @@ export interface Ghost {
   gy: number;
   kind: 'object' | 'wall' | 'mark' | 'decal';
   ok: boolean;
+  flip?: boolean;
 }
 
 export interface DrawOpts {
@@ -62,10 +63,38 @@ function drawSprite(
   zoom: number,
   dw?: number,
   dh?: number,
+  flip = false,
 ): void {
   const w = (dw ?? img.naturalWidth) * zoom;
   const h = (dh ?? img.naturalHeight) * zoom;
-  ctx.drawImage(img, sx - anchorX * zoom, sy - anchorY * zoom, w, h);
+  if (!flip) {
+    ctx.drawImage(img, sx - anchorX * zoom, sy - anchorY * zoom, w, h);
+    return;
+  }
+  // Mirror around the anchor's vertical line, so the anchor stays on its ground point.
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.scale(-1, 1);
+  ctx.drawImage(img, -anchorX * zoom, -anchorY * zoom, w, h);
+  ctx.restore();
+}
+
+/** Screen x of a sprite's left edge, mirrored or not. */
+function spriteLeft(def: { size: [number, number]; anchor: [number, number] }, x: number, zoom: number, flip = false): number {
+  return x - (flip ? def.size[0] - def.anchor[0] : def.anchor[0]) * zoom;
+}
+
+/** A road mark fills one cell's diamond; mirroring it maps the diamond onto itself. */
+function drawMark(ctx: CanvasRenderingContext2D, img: HTMLImageElement, top: { x: number; y: number }, zoom: number, flip = false): void {
+  if (!flip) {
+    ctx.drawImage(img, top.x - HW * zoom, top.y, TW * zoom, TH * zoom);
+    return;
+  }
+  ctx.save();
+  ctx.translate(top.x, top.y);
+  ctx.scale(-1, 1);
+  ctx.drawImage(img, -HW * zoom, 0, TW * zoom, TH * zoom);
+  ctx.restore();
 }
 
 interface Sorted {
@@ -112,7 +141,7 @@ export function drawWorld(
       const img = image(decalUrl(m.name));
       const top = screen(m.gx, m.gy);
       if (!img || cull(top.x - HW * zoom, top.y, TW * zoom, TH * zoom, view)) continue;
-      ctx.drawImage(img, top.x - HW * zoom, top.y, TW * zoom, TH * zoom);
+      drawMark(ctx, img, top, zoom, m.flip);
     }
   }
 
@@ -144,11 +173,12 @@ export function drawWorld(
   const batch: Sorted[] = [];
   const now = performance.now();
 
-  const pushObject = (cat: string, name: string, gx: number, gy: number, layer: LayerId) => {
+  const pushObject = (cat: string, name: string, gx: number, gy: number, layer: LayerId, flip = false) => {
     if (opts.hidden.has(layer)) return;
     const def = cat === 'barricades' ? catalog.walls[name] : catalog.objects[cat as 'buildings']?.[name];
     if (!def) return;
-    const fp = def.footprint ?? [1, 1];
+    const [fa, fb] = def.footprint ?? [1, 1];
+    const fp = flip ? [fb, fa] : [fa, fb];
     // Centre of the footprint, same order as the reference renderer.
     const depth = gx + gy + (fp[0] + fp[1]) / 2;
     batch.push({
@@ -157,11 +187,12 @@ export function drawWorld(
         const img = image(assetUrl(cat, def.file));
         const p = screen(gx + fp[0], gy + fp[1]);
         if (!img) return;
-        if (cull(p.x - def.anchor[0] * zoom, p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view, 480)) return;
-        drawSprite(c, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+        if (cull(spriteLeft(def, p.x, zoom, flip), p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view, 480)) return;
+        drawSprite(c, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1], flip);
         if (def.fx_points) {
           for (const [fxName, off] of Object.entries(def.fx_points)) {
-            drawFx(c, fxName, p.x + off[0] * zoom, p.y + off[1] * zoom, now, zoom);
+            const ox = flip ? -off[0] : off[0];
+            drawFx(c, fxName, p.x + ox * zoom, p.y + off[1] * zoom, now, zoom);
           }
         }
       },
@@ -178,14 +209,14 @@ export function drawWorld(
           const img = image(assetUrl('decals', def.file));
           if (!img) return;
           const p = screen(d.gx, d.gy);
-          if (cull(p.x - def.anchor[0] * zoom, p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view)) return;
-          drawSprite(c, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+          if (cull(spriteLeft(def, p.x, zoom, d.flip), p.y - def.anchor[1] * zoom, def.size[0] * zoom, def.size[1] * zoom, view)) return;
+          drawSprite(c, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1], d.flip);
         },
       });
     }
   }
 
-  for (const o of map.objects) pushObject(o.cat, o.name, o.gx, o.gy, o.cat);
+  for (const o of map.objects) pushObject(o.cat, o.name, o.gx, o.gy, o.cat, o.flip);
   if (!opts.hidden.has('barricades')) {
     for (const w of map.walls) pushObject('barricades', wallSpriteName(map, w), w.gx, w.gy, 'barricades');
   }
@@ -325,9 +356,10 @@ function drawGhost(
     const def = catalog.objects[ghost.cat][ghost.name];
     const img = def ? image(assetUrl(ghost.cat, def.file)) : null;
     if (def && img) {
-      const fp = def.footprint ?? [1, 1];
+      const [fa, fb] = def.footprint ?? [1, 1];
+      const fp = ghost.flip ? [fb, fa] : [fa, fb];
       const p = screen(ghost.gx + fp[0], ghost.gy + fp[1]);
-      drawSprite(ctx, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+      drawSprite(ctx, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1], ghost.flip);
       ctx.globalAlpha = 1;
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = ghost.ok ? 'rgba(120,220,140,0.9)' : 'rgba(230,80,70,0.95)';
@@ -349,13 +381,13 @@ function drawGhost(
   } else if (ghost.kind === 'mark') {
     const img = image(decalUrl(ghost.name));
     const top = screen(ghost.gx, ghost.gy);
-    if (img) ctx.drawImage(img, top.x - HW * zoom, top.y, TW * zoom, TH * zoom);
+    if (img) drawMark(ctx, img, top, zoom, ghost.flip);
   } else if (ghost.kind === 'decal') {
     const def = catalog.decals[ghost.name];
     const img = def ? image(assetUrl('decals', def.file)) : null;
     if (def && img) {
       const p = screen(ghost.gx, ghost.gy);
-      drawSprite(ctx, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1]);
+      drawSprite(ctx, img, def.anchor[0], def.anchor[1], p.x, p.y, zoom, def.size[0], def.size[1], ghost.flip);
     }
   }
   ctx.restore();

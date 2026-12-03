@@ -84,7 +84,7 @@ export function indexMap(map: TownMap): MapIndex {
   const solid = new Set<string>();
   const spikes = new Set<string>();
   for (const o of map.objects) {
-    const fp = footprintOf(o.cat, o.name);
+    const fp = footprintOf(o.cat, o.name, o.flip);
     const spike = o.cat === 'camp' && o.name === 'spikes';
     for (let x = 0; x < fp[0]; x++) {
       for (let y = 0; y < fp[1]; y++) {
@@ -129,8 +129,8 @@ export function fits(
   return true;
 }
 
-export function footprintCells(cat: ObjCat, name: string, gx: number, gy: number): { x: number; y: number }[] {
-  const fp = footprintOf(cat, name);
+export function footprintCells(cat: ObjCat, name: string, gx: number, gy: number, flip = false): { x: number; y: number }[] {
+  const fp = footprintOf(cat, name, flip);
   const cells: { x: number; y: number }[] = [];
   for (let x = 0; x < fp[0]; x++) {
     for (let y = 0; y < fp[1]; y++) cells.push({ x: gx + x, y: gy + y });
@@ -158,20 +158,30 @@ export function objectAt(map: TownMap, cx: number, cy: number, cat?: ObjCat): nu
   for (let i = map.objects.length - 1; i >= 0; i--) {
     const o = map.objects[i];
     if (!o || (cat && o.cat !== cat)) continue;
-    const fp = footprintOf(o.cat, o.name);
+    const fp = footprintOf(o.cat, o.name, o.flip);
     if (cx >= o.gx && cy >= o.gy && cx < o.gx + fp[0] && cy < o.gy + fp[1]) return i;
   }
   return -1;
 }
 
-export function placementOk(map: TownMap, cat: ObjCat, name: string, gx: number, gy: number): boolean {
-  const cells = footprintCells(cat, name, gx, gy);
+/** `ignore` is an object index to leave out, for re-placing an object over its own cells. */
+export function placementOk(
+  map: TownMap,
+  cat: ObjCat,
+  name: string,
+  gx: number,
+  gy: number,
+  flip = false,
+  ignore = -1,
+): boolean {
+  const cells = footprintCells(cat, name, gx, gy, flip);
   if (cells.length === 0) return false;
   const walls = new Set(map.walls.map((w) => wallKey(w.gx, w.gy)));
   for (const c of cells) {
     if (c.x < 0 || c.y < 0 || c.x >= map.cols || c.y >= map.rows) return false;
     if (walls.has(wallKey(c.x, c.y))) return false;
-    if (objectAt(map, c.x, c.y) >= 0) return false;
+    const hit = objectAt(map, c.x, c.y);
+    if (hit >= 0 && hit !== ignore) return false;
   }
   return true;
 }

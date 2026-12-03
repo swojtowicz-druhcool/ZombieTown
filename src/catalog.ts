@@ -81,8 +81,10 @@ export function sprite(cat: ObjCat, name: string): SpriteDef | undefined {
   return catalog.objects[cat][name];
 }
 
-export function footprintOf(cat: ObjCat, name: string): [number, number] {
-  return sprite(cat, name)?.footprint ?? [1, 1];
+/** A mirrored piece covers the same cells with its two axes swapped. */
+export function footprintOf(cat: ObjCat, name: string, flip = false): [number, number] {
+  const [a, b] = sprite(cat, name)?.footprint ?? [1, 1];
+  return flip ? [b, a] : [a, b];
 }
 
 export function assetUrl(cat: string, file: string): string {
