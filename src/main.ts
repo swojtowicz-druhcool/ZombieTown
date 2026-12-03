@@ -85,8 +85,9 @@ hud.hidden = true;
 zoomCtl.hidden = true;
 phone.append(hud, zoomCtl, banner, modal, levelsBtn, picker, loading);
 
+// The canvas, not the frame: the desktop editor sidebar takes part of the frame.
 const view = (): View => {
-  const rect = phone.getBoundingClientRect();
+  const rect = canvas.getBoundingClientRect();
   return { w: rect.width, h: rect.height };
 };
 
