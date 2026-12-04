@@ -200,6 +200,13 @@ for (const kind of MAP_KINDS) {
     for (const b of index.water) if (fits((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0.22, index, size, size)) wetOpen++;
     check(wetOpen > index.water.length * 0.8, `${label}: water is blocked`);
   }
+  {
+    // Pond edges use shore tiles, not only all-water ones.
+    const map = generateMap(kind.id, 9, { density: { ...all, water: 0.2 } as never });
+    const wetIds = Object.values(map.ground).filter((id) => isWaterGround(id));
+    const shore = wetIds.filter((id) => (catalog.pieces[id]?.water ?? []).reduce((a, b) => a + (b.x1 - b.x0) * (b.y1 - b.y0), 0) < 0.7);
+    check(shore.length > wetIds.length * 0.1, `${kind.id}: only ${shore.length} of ${wetIds.length} water cells are shore`);
+  }
   const none = Object.fromEntries(DENSITIES.map((d) => [d.key, 0])) as Record<string, number>;
   const bare = generateMap(kind.id, 5, { density: none as never });
   check(indexMap(bare).water.length === 0, `${kind.id}: water at 0%`);

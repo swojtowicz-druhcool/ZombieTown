@@ -1,5 +1,6 @@
 import { catalog, footprintOf, pieceId, type TilesetId } from './catalog';
 import { blankMap, cellKey, placementOk, setGround, wallEdges } from './mapdata';
+import { fixShores } from './shore';
 import type { DensityKey, Dir, GenSettings, ObjCat, TownMap } from './types';
 
 /** Cells per side of a new map, and the size the map types' layouts were drawn for. */
@@ -529,7 +530,7 @@ function placePonds(map: TownMap, roads: Set<string>, taken: Set<string>, share:
     const sx = Math.floor(rand() * map.cols);
     const sy = Math.floor(rand() * map.rows);
     if (!ok(sx, sy)) continue;
-    const want = Math.min(target - wet.size, 6 + Math.floor(rand() * 30));
+    const want = Math.min(target - wet.size, 10 + Math.floor(rand() * 30));
     const edge = [[sx, sy] as [number, number]];
     let grown = 0;
     // Grow from a random cell on the rim each time, so ponds come out round-ish and ragged.
@@ -546,12 +547,34 @@ function placePonds(map: TownMap, roads: Set<string>, taken: Set<string>, share:
       edge.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
     }
   }
+  // Round the ponds off: fill notches, drop strays, so shores read as banks rather than speckle.
+  const wetAround = (x: number, y: number) =>
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => wet.has(cellKey(x + dx!, y + dy!))).length;
+  for (let pass = 0; pass < 2; pass++) {
+    const add: string[] = [];
+    const drop: string[] = [];
+    for (let x = 0; x < map.cols; x++) {
+      for (let y = 0; y < map.rows; y++) {
+        const k = cellKey(x, y);
+        const n = wetAround(x, y);
+        if (wet.has(k) && n <= 1) drop.push(k);
+        else if (!wet.has(k) && n >= 3 && free(map, roads, taken, x, y)) add.push(k);
+      }
+    }
+    for (const k of drop) wet.delete(k);
+    for (const k of add) wet.add(k);
+  }
   for (const key of wet) {
     const [x, y] = key.split(',').map(Number) as [number, number];
     const name = rocky.length && rand() < 0.08 ? pick(rocky, rand) : pick(full, rand);
     setGround(map, x, y, pieceId(name, randomDir(rand)));
     taken.add(key);
   }
+  // Edge cells get shore tiles that run into the land round them.
+  fixShores(map, [...wet].map((k) => {
+    const [x, y] = k.split(',').map(Number) as [number, number];
+    return { x, y };
+  }), rand);
   return wet;
 }
 
