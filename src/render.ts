@@ -204,13 +204,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
   batch.sort((a, b) => a.depth - b.depth);
   for (const item of batch) item.draw(ctx);
 
-  for (const b of game.bullets) {
-    const p = screen(b.gx, b.gy);
-    ctx.fillStyle = b.kind === 'shard' ? '#bfe6ff' : b.crit ? '#ff8a3c' : '#ffe08a';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, (b.crit ? 5 : 3.5) * u, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  for (const b of game.bullets) drawTracer(ctx, b, screen, u);
 
   for (const blade of game.blades()) drawBlade(ctx, screen(blade.gx, blade.gy), u, game.sawAngle);
 
@@ -702,6 +696,44 @@ function drawTurret(ctx: CanvasRenderingContext2D, p: Pt, u: number, aim: number
   ctx.moveTo(0, -14 * u);
   ctx.lineTo(Math.cos(aim) * 16 * u, -14 * u + Math.sin(aim) * 16 * u);
   ctx.stroke();
+  ctx.restore();
+}
+
+/** A thin streak: bright hot head, tail fading back along the flight path. */
+function drawTracer(
+  ctx: CanvasRenderingContext2D,
+  b: Bullet,
+  screen: (gx: number, gy: number) => { x: number; y: number },
+  u: number,
+): void {
+  const head = screen(b.gx, b.gy);
+  const tailT = Math.min(b.age, b.kind === 'shard' ? 0.025 : b.crit ? 0.075 : 0.06);
+  const tail = screen(b.gx - b.vx * tailT, b.gy - b.vy * tailT);
+  const color = b.kind === 'shard' ? '159,216,255' : b.crit ? '255,138,60' : '255,206,110';
+  const width = (b.crit ? 2.6 : b.kind === 'shard' ? 1.4 : 1.8) * u;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  if (tail.x !== head.x || tail.y !== head.y) {
+    const grad = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+    grad.addColorStop(0, `rgba(${color},0)`);
+    grad.addColorStop(1, `rgba(${color},0.9)`);
+    // Soft glow under a hot core.
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = width * 2.4;
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath();
+    ctx.moveTo(tail.x, tail.y);
+    ctx.lineTo(head.x, head.y);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fff6dc';
+  ctx.beginPath();
+  ctx.arc(head.x, head.y, width * 0.6, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 

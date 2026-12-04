@@ -151,6 +151,8 @@ export interface Bullet extends Actor {
   vx: number;
   vy: number;
   life: number;
+  /** Seconds since fired or last ricocheted; caps the tracer tail so it starts at the muzzle. */
+  age: number;
   damage: number;
   kind: 'shot' | 'shard';
   crit: boolean;
@@ -792,6 +794,7 @@ export class Game {
       vx: vel.gx,
       vy: vel.gy,
       life,
+      age: 0,
       damage: this.bulletDamage * (crit ? 2 : 1),
       kind,
       crit,
@@ -907,6 +910,7 @@ export class Game {
       b.gx += b.vx * dt;
       b.gy += b.vy * dt;
       b.life -= dt;
+      b.age += dt;
       for (const z of this.zombies) {
         if (z.hp <= 0 || b.hits.includes(z)) continue;
         if (screenDist(b.gx, b.gy, z.gx, z.gy) < z.hitR) {
@@ -966,6 +970,7 @@ export class Game {
       b.vx = vel.gx;
       b.vy = vel.gy;
       b.life = Math.max(b.life, 0.4);
+      b.age = 0;
     } else {
       b.life = 0;
     }
