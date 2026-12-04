@@ -1815,3 +1815,95 @@ input:focus-visible {
 #editor .row button.regen { color: #0c1407; background: var(--toxic); border-color: var(--toxic); }
 #editor .row button.regen:hover:not(:disabled) { background: var(--toxic); filter: brightness(1.1); }
 #editor .row button.regen:disabled { opacity: 0.5; }
+
+/* ---------- Armory ---------- */
+
+.armory h3 .cash {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 1.25em;
+  letter-spacing: 0.04em;
+  color: var(--hazard);
+}
+.armory h3 .cash .ico { color: var(--hazard); }
+
+.guns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4em;
+  margin-bottom: 0.6em;
+}
+
+.gun {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1em;
+  padding: 0.5em 0.6em;
+  border-radius: 0.7em;
+  border: 1px solid var(--line-2);
+  background: linear-gradient(135deg, #222b1d, #171d14);
+  color: var(--text);
+  text-align: left;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.gun b { font-weight: 800; font-size: 0.98em; line-height: 1.1; }
+.gun small { font-size: 0.78em; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.gun.locked small { color: var(--hazard); }
+.gun.equipped small { color: var(--toxic); }
+.gun.viewing { border-color: var(--toxic); box-shadow: 0 0 0.9em -0.3em var(--toxic-glow); }
+
+.gun-detail { display: flex; flex-direction: column; gap: 0.5em; margin-bottom: 0.6em; }
+.gun-detail .blurb { margin: 0; color: var(--muted); font-size: 0.92em; }
+.gun-detail .btn:disabled { opacity: 0.5; cursor: default; filter: grayscale(0.6); }
+
+.gun-bars { display: flex; flex-direction: column; gap: 0.25em; }
+.gun-bars div { display: grid; grid-template-columns: 5.5em 1fr; align-items: center; gap: 0.5em; }
+.gun-bars span { font-size: 0.78em; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.gun-bars i { height: 0.45em; border-radius: 99px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.gun-bars em { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fd12a, var(--toxic)); transition: width 0.25s; }
+
+.ups { display: flex; flex-direction: column; gap: 0.35em; }
+
+.up {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.4em 0.5em 0.4em 0.7em;
+  border-radius: 0.6em;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--line-2);
+}
+.up-text { display: flex; flex-direction: column; min-width: 0; }
+.up-text b { font-weight: 800; }
+.up-text small { color: var(--muted); font-size: 0.82em; }
+
+.pips { display: flex; gap: 0.2em; }
+.pips i { width: 0.5em; height: 0.85em; border-radius: 0.15em; background: rgba(255, 255, 255, 0.1); }
+.pips i.on { background: var(--toxic); box-shadow: 0 0 0.4em -0.1em var(--toxic-glow); }
+
+.btn.buy {
+  min-width: 4.6em;
+  padding: 0.35em 0.6em;
+  gap: 0.25em;
+  color: var(--hazard);
+  font-variant-numeric: tabular-nums;
+}
+.btn.buy:disabled { opacity: 0.4; cursor: default; }
+
+.chip.cash .ico { color: var(--hazard); }
+
+.over .earned {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  margin: -0.6em 0 1.1em;
+  color: var(--muted);
+  font-size: 0.95em;
+}
+.over .earned .ico { color: var(--hazard); }
+.over .earned b { color: var(--hazard); font-weight: 800; }

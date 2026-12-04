@@ -1,3 +1,4 @@
+import { armory, BOUNTY, CLEAR_BONUS, gunStats, levelOf, saveArmory, type GunId, type GunStats } from './armory';
 import { catalog, charUrl, loadImage, packUrl, pieceId, pieceUrl, useTileset } from './catalog';
 import { gridToWorld, groundDist, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
 import { emptyIndex, fits, groundAt, inHazard, indexMap, inWater, objectId, type MapIndex } from './mapdata';
@@ -263,6 +264,13 @@ export class Game {
   magnet = 130 * U;
   pickup = 34 * U;
   ranks: Ranks = {};
+  /** The gun this run, and its stats with the armory's upgrades. */
+  gun: GunId = 'ar';
+  gs: GunStats = gunStats('ar');
+  /** Cash earned this run; it goes straight into the armory. */
+  cashEarned = 0;
+  private cashDirty = false;
+  private cashSavedAt = 0;
   moving = false;
   /** Share of full speed the player is moving at: below 1 only when the touch stick is part-pushed. */
   throttle = 1;
@@ -321,6 +329,7 @@ export class Game {
 
   constructor(map: TownMap) {
     this.map = map;
+    this.equip();
     this.cam = { x: 0, y: 0, zoom: this.fitZoom };
     this.rebuild();
     this.placePlayer();
@@ -428,6 +437,7 @@ export class Game {
     this.corpses = this.corpses.filter((c) => now - c.t0 < CORPSE_MS);
     this.rings = this.rings.filter((r) => now - r.t0 < r.life * 1000);
 
+    this.saveCash(this.over || this.cleared || this.picking);
     if (this.editing || this.offer || this.over || this.cleared || this.picking) {
       this.moving = false;
       this.aim = null;
@@ -476,6 +486,8 @@ export class Game {
         this.enterStage(this.stage + 1);
       } else if (!this.endless) {
         this.cleared = true;
+        this.earn(CLEAR_BONUS);
+        this.saveCash(true);
         this.time = Math.round(this.time);
         return;
       } else {
@@ -596,7 +608,8 @@ export class Game {
   /** Zoom that just fits the attack range ellipse (range wide, range/2 tall) in the view, so it grows with the range. */
   get fitZoom(): number {
     const fit = Math.min(this.viewW / 2, this.viewH);
-    return Math.max(0.05, (fit * RANGE_FIT) / this.range);
+    // The gun's own reach doesn't move the camera; range perks do.
+    return Math.max(0.05, (fit * RANGE_FIT) / (this.range / this.gs.range));
   }
 
   setZoom(value: number): void {
@@ -829,12 +842,13 @@ export class Game {
 
   /** Bullets fly far enough to reach the auto-aim range. */
   get bulletLife(): number {
-    return (this.range / BULLET_SPEED) * 1.27;
+    return (this.range / (BULLET_SPEED * this.gs.speed)) * 1.27;
   }
 
   private makeBullet(from: Actor, ang: number, kind: Bullet['kind'] = 'shot', life = this.bulletLife): Bullet {
-    const crit = kind === 'shot' && Math.random() < 0.1 * this.rank('crit');
-    const vel = screenDeltaToGrid(Math.cos(ang) * BULLET_SPEED, Math.sin(ang) * BULLET_SPEED);
+    const crit = kind === 'shot' && Math.random() < 0.1 * this.rank('crit') + this.gs.crit;
+    const speed = BULLET_SPEED * this.gs.speed;
+    const vel = screenDeltaToGrid(Math.cos(ang) * speed, Math.sin(ang) * speed);
     const nose = screenDeltaToGrid(Math.cos(ang) * 18 * U, Math.sin(ang) * 18 * U);
     return {
       gx: from.gx + nose.gx,
@@ -843,10 +857,10 @@ export class Game {
       vy: vel.gy,
       life,
       age: 0,
-      damage: this.bulletDamage * (crit ? 2 : 1),
+      damage: this.bulletDamage * this.gs.damage * (crit ? 2 : 1),
       kind,
       crit,
-      pierce: kind === 'shot' ? this.rank('pierce') : 0,
+      pierce: kind === 'shot' ? this.rank('pierce') + this.gs.pierce : 0,
       bounces: kind === 'shot' ? this.rank('rico') : 0,
       hits: [],
     };
@@ -863,14 +877,17 @@ export class Game {
     this.aim = base;
     if (this.fireCd > 0) return;
     this.fireCd = this.fireInterval;
-    const spread = 0.14;
+    // Pellets fan evenly across the gun's spread; extra bullets from perks widen it a little.
+    const fan = Math.max(this.gs.fan, 0.14 * (this.shots - 1));
+    const step = this.shots > 1 ? fan / (this.shots - 1) : 0;
     const mid = (this.shots - 1) / 2;
     // Footing in water is poor: each bullet strays on its own.
-    const stray = this.wading ? WATER_AIM_ERROR : 0;
+    const stray = this.gs.jitter + (this.wading ? WATER_AIM_ERROR : 0);
     for (let i = 0; i < this.shots; i++) {
       const off = stray ? (Math.random() * 2 - 1) * stray : 0;
-      this.bullets.push(this.makeBullet(this.player, base + (i - mid) * spread + off));
+      this.bullets.push(this.makeBullet(this.player, base + (i - mid) * step + off));
     }
+    this.shake = Math.max(this.shake, this.gs.kick);
     this.fx.push({
       name: 'muzzle_flash',
       gx: this.player.gx,
@@ -987,9 +1004,9 @@ export class Game {
         z.slow = 1.5;
         z.slowAmt = Math.max(z.slowAmt ?? 0, frost >= 2 ? 0.5 : 0.3);
       }
-      const stop = this.rank('stop');
-      if (stop && z.hp > 0) {
-        this.shove(z, (b.vx - b.vy) * HW, (b.vx + b.vy) * HH, 14 * U * stop * knock(z));
+      const push = 14 * this.rank('stop') + this.gs.push;
+      if (push && z.hp > 0) {
+        this.shove(z, (b.vx - b.vy) * HW, (b.vx + b.vy) * HH, push * U * knock(z));
       }
       const blast = this.rank('explode');
       if (blast) this.explode(z, b.damage / 3, blast >= 2 ? 80 : 55);
@@ -1052,6 +1069,7 @@ export class Game {
     this.kills += 1;
     this.stageKills += 1;
     const brute = heavy(z);
+    this.earn(BOUNTY[z.kind] ?? 1);
     const value = z.kind === 'boss' ? 60 : z.kind === 'elite' ? 15 : z.kind === 'brute' ? 3 : 1;
     this.gems.push({ gx: z.gx, gy: z.gy, value: z.executed ? value * 2 : value, gold: value >= 15 });
     if (z.kind === 'elite' || z.kind === 'boss') {
@@ -1189,11 +1207,9 @@ export class Game {
     this.hp = 100;
     this.maxHp = 100;
     this.speed = BASE_SPEED;
-    this.fireInterval = 0.45;
     this.fireCd = 0;
-    this.bulletDamage = 1;
-    this.shots = 1;
-    this.range = BASE_RANGE;
+    this.equip();
+    this.cashEarned = 0;
     this.magnet = 130 * U;
     this.pickup = 34 * U;
     this.ranks = {};
@@ -1224,6 +1240,37 @@ export class Game {
     this.placePlayer();
   }
 
+  /** Take the armory's equipped gun, with its upgrades, as the base for this run. */
+  equip(): void {
+    this.gun = armory.equipped;
+    this.gs = gunStats(this.gun, armory.levels[this.gun]);
+    this.fireInterval = this.gs.interval;
+    this.bulletDamage = 1;
+    this.shots = this.gs.pellets;
+    this.range = BASE_RANGE * this.gs.range;
+  }
+
+  /** Bank cash in the armory; saved now and then rather than on every kill. */
+  private earn(cash: number): void {
+    armory.cash += cash;
+    this.cashEarned += cash;
+    this.cashDirty = true;
+  }
+
+  saveCash(force = false): void {
+    if (!this.cashDirty) return;
+    const now = performance.now();
+    if (!force && now - this.cashSavedAt < 3000) return;
+    this.cashSavedAt = now;
+    this.cashDirty = false;
+    saveArmory(armory);
+  }
+
+  /** Upgrade level of the run's gun. */
+  gunLevel(up: 'damage' | 'rate' | 'special'): number {
+    return levelOf(armory, this.gun, up);
+  }
+
   choose(perk: Perk): void {
     this.ranks[perk.id] = this.rank(perk.id) + 1;
     this.applyPerk(perk.id);
@@ -1238,7 +1285,7 @@ export class Game {
       case 'rate': this.fireInterval *= 0.84; break;
       case 'speed': this.speed *= 1.12; break;
       case 'hp': this.maxHp += 30; this.hp = Math.min(this.maxHp, this.hp + 30); break;
-      case 'spread': this.shots = Math.min(6, this.shots + 1); break;
+      case 'spread': this.shots = Math.min(this.gs.pellets + 5, this.shots + 1); break;
       case 'range': this.range *= 1.25; break;
       case 'magnet': this.magnet += 50; this.pickup += 8; break;
       case 'vital': this.hp = Math.min(this.maxHp, this.hp + 35); break;

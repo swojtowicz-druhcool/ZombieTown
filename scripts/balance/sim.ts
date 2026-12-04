@@ -3,6 +3,7 @@
 //   node dist/balance-sim.mjs --runs 20 --skill average --build balanced --seed 1 > runs.jsonl
 // Each line of output is one run's stats as JSON.
 import { readFileSync } from 'node:fs';
+import { armory, type GunId } from '../../src/armory.ts';
 import { DEFAULT_TILESET, setManifests, ZOMBIE_PACK } from '../../src/catalog.ts';
 import { cleanTable, collision } from '../../src/collision.ts';
 import { Game, input, STAGES, STAGE_LEN, type Zombie } from '../../src/game.ts';
@@ -31,6 +32,11 @@ const SKILL = (args.get('skill') ?? 'average') as SkillName;
 const BUILD = args.get('build') ?? 'balanced';
 const SEED = Number(args.get('seed') ?? 1);
 const MAP = args.get('map') ?? 'mainstreet';
+/** The gun the bot carries, without upgrades: ar, shotgun or sniper. */
+const GUN_ID = (args.get('gun') ?? 'ar') as GunId;
+armory.owned = ['ar', 'shotgun', 'sniper'];
+armory.equipped = GUN_ID;
+armory.levels = {};
 const DT = 1 / 60;
 /**
  * Balance knobs for what-if runs, as JSON: --tune '{"spawn":0.6}'
