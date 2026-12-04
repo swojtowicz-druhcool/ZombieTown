@@ -15,7 +15,7 @@ import {
   type MapKind,
 } from './generate';
 import { screenToGrid, type View } from './iso';
-import { groundAt, isWaterGround, objectAt, objectId, placementOk, resizeMap, setGround } from './mapdata';
+import { blankMap, groundAt, isWaterGround, objectAt, objectId, placementOk, resizeMap, setGround } from './mapdata';
 import type { DrawOpts, Ghost } from './render';
 import { fixShores } from './shore';
 import { DIRS, OBJ_CATS, type DensityKey, type Dir, type LayerId, type ObjCat, type TownMap } from './types';
@@ -111,6 +111,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
         <button type="button" id="ed-undo">Undo</button>
         <button type="button" id="ed-redo">Redo</button>
         <button type="button" id="ed-grid">Grid</button>
+        <button type="button" id="ed-clear" title="Cover the whole map in the first ground tile and remove everything on it. Undo brings it back.">Clear</button>
       </div>
       <div class="ed-size">
         <label for="ed-size">Size</label>
@@ -833,6 +834,16 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     const next = JSON.parse(before) as TownMap;
     resizeMap(next, size);
     void commit(before, next).then(() => setStatus(`Map is now ${size} × ${size}`));
+  });
+
+  root.querySelector('#ed-clear')?.addEventListener('click', () => {
+    const first = names('ground')[0];
+    if (!first) return;
+    const before = JSON.stringify(game.map);
+    const next = blankMap(game.map.cols, game.map.rows, game.map.tileset);
+    if (game.map.gen) next.gen = game.map.gen;
+    for (let x = 0; x < next.cols; x++) for (let y = 0; y < next.rows; y++) setGround(next, x, y, pieceId(first, 'N'));
+    void commit(before, next).then(() => setStatus(`Cleared to ${first}. Undo to go back.`));
   });
 
   const regen = root.querySelector('#ed-regen') as HTMLButtonElement;
