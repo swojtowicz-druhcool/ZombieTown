@@ -204,13 +204,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
   batch.sort((a, b) => a.depth - b.depth);
   for (const item of batch) item.draw(ctx);
 
-  for (const b of game.bullets) {
-    const p = screen(b.gx, b.gy);
-    ctx.fillStyle = b.kind === 'shard' ? '#bfe6ff' : b.crit ? '#ff8a3c' : '#ffe08a';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, (b.crit ? 5 : 3.5) * u, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  for (const b of game.bullets) drawTracer(ctx, b, screen, u);
 
   for (const blade of game.blades()) drawBlade(ctx, screen(blade.gx, blade.gy), u, game.sawAngle);
 
@@ -554,10 +548,29 @@ const PLAYER_DIE_FPS = 15;
 /** Player speed the run animation is timed for. */
 const RUN_SPEED = 220 * (TW / 128);
 const WALK_FPS_P = 15;
-/** Below this share of full speed (a lightly pushed thumbstick) the player walks instead of running. */
-const WALK_BELOW = 0.3;
+/**
+ * Below half of full speed (a part-pushed thumbstick) the player walks instead of running.
+ * The gap between the two thresholds keeps a wobbling thumb from flicking between them.
+ */
+const WALK_ENTER = 0.45;
+const WALK_EXIT = 0.55;
 /** Player speed the walk animation is timed for. */
-const PLAYER_WALK_SPEED = RUN_SPEED * WALK_BELOW * 0.8;
+const PLAYER_WALK_SPEED = RUN_SPEED * 0.3;
+/**
+ * The player's stride, carried from frame to frame: frames advance by elapsed time times the
+ * current pace, so a change of speed or sheet carries on mid-stride instead of jumping.
+ */
+const gait = { last: 0, phase: 0, moving: false, walking: false };
+
+function stride(now: number, fps: number, pace: number, n: number): number {
+  // The decoy draws the player too: only step once per rendered frame.
+  if (now !== gait.last) {
+    const dt = Math.min(0.1, Math.max(0, (now - gait.last) / 1000));
+    gait.phase = (gait.phase + (dt * fps * pace) / n) % 1;
+    gait.last = now;
+  }
+  return Math.floor(gait.phase * n) % n;
+}
 /** Idle loops cycle through these, so the player fidgets now and then. */
 const IDLES = ['Idle', 'Idle', 'Idle2', 'Idle', 'Idle', 'Idle3'];
 
@@ -579,15 +592,24 @@ function playerPose(look: PlayerLook, game: Game, now: number): { sheet: string;
     let sheet = a <= Math.PI / 4 + 0.01 ? 'Run' : a >= (3 * Math.PI) / 4 - 0.01 ? 'RunBackwards' : rel > 0 ? 'StrafeRight' : 'StrafeLeft';
     if (!has(sheet)) sheet = 'Run';
     const speed = game.moveSpeed * game.throttle;
+    if (!gait.moving) {
+      gait.moving = true;
+      gait.phase = 0;
+      gait.last = now;
+      gait.walking = game.throttle < 0.5;
+    } else {
+      gait.walking = game.throttle < (gait.walking ? WALK_EXIT : WALK_ENTER);
+    }
     // The walk sheet only steps forward, so slow strafing and backing up keep their own sheets.
-    if (game.throttle < WALK_BELOW && game.dashT <= 0 && sheet === 'Run' && has('Walk')) {
-      const pace = Math.max(0.5, Math.min(1.5, speed / PLAYER_WALK_SPEED));
-      return { sheet: 'Walk', frame: Math.floor(t * WALK_FPS_P * pace) % n };
+    if (gait.walking && game.dashT <= 0 && sheet === 'Run' && has('Walk')) {
+      const pace = Math.max(0.5, Math.min(1.8, speed / PLAYER_WALK_SPEED));
+      return { sheet: 'Walk', frame: stride(now, WALK_FPS_P, pace, n) };
     }
     if (shooting && has(`${sheet}Attack`)) sheet = `${sheet}Attack`;
     const pace = Math.max(0.6, Math.min(2, speed / RUN_SPEED));
-    return { sheet, frame: Math.floor(t * RUN_FPS * pace) % n };
+    return { sheet, frame: stride(now, RUN_FPS, pace, n) };
   }
+  gait.moving = false;
   if (shooting && has('Attack1')) return { sheet: 'Attack1', frame: Math.floor(t * SHOOT_FPS) % n };
   const loop = Math.floor((t * IDLE_FPS) / n);
   const idle = IDLES[loop % IDLES.length] ?? 'Idle';
@@ -702,6 +724,44 @@ function drawTurret(ctx: CanvasRenderingContext2D, p: Pt, u: number, aim: number
   ctx.moveTo(0, -14 * u);
   ctx.lineTo(Math.cos(aim) * 16 * u, -14 * u + Math.sin(aim) * 16 * u);
   ctx.stroke();
+  ctx.restore();
+}
+
+/** A thin streak: bright hot head, tail fading back along the flight path. */
+function drawTracer(
+  ctx: CanvasRenderingContext2D,
+  b: Bullet,
+  screen: (gx: number, gy: number) => { x: number; y: number },
+  u: number,
+): void {
+  const head = screen(b.gx, b.gy);
+  const tailT = Math.min(b.age, b.kind === 'shard' ? 0.025 : b.crit ? 0.075 : 0.06);
+  const tail = screen(b.gx - b.vx * tailT, b.gy - b.vy * tailT);
+  const color = b.kind === 'shard' ? '159,216,255' : b.crit ? '255,138,60' : '255,206,110';
+  const width = (b.crit ? 2.6 : b.kind === 'shard' ? 1.4 : 1.8) * u;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  if (tail.x !== head.x || tail.y !== head.y) {
+    const grad = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+    grad.addColorStop(0, `rgba(${color},0)`);
+    grad.addColorStop(1, `rgba(${color},0.9)`);
+    // Soft glow under a hot core.
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = width * 2.4;
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath();
+    ctx.moveTo(tail.x, tail.y);
+    ctx.lineTo(head.x, head.y);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fff6dc';
+  ctx.beginPath();
+  ctx.arc(head.x, head.y, width * 0.6, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
