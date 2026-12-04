@@ -1,6 +1,7 @@
-import { assetUrl, catalog, image } from './catalog';
+import { catalog, image, pieceUrl } from './catalog';
 import {
   COLLISION_CATS,
+  autoBoxes,
   boxesOf,
   collision,
   collisionKey,
@@ -11,15 +12,15 @@ import {
   type CollisionCat,
 } from './collision';
 import { guessBox } from './collisionGuess';
-import { gridToWorld, worldToGrid } from './iso';
-import type { SpriteDef } from './types';
+import { ART, gridToWorld, worldToGrid } from './iso';
+import type { Piece } from './types';
 
 const CAT_LABELS: Record<CollisionCat, string> = {
-  buildings: 'Buildings',
+  walls: 'Walls',
   props: 'Props',
   vehicles: 'Vehicles',
-  camp: 'Camp',
-  barricades: 'Barricades',
+  flora: 'Plants',
+  details: 'Wall details',
 };
 
 const SNAPS: { label: string; step: number }[] = [
@@ -44,18 +45,24 @@ export interface CollisionEditor {
   isOpen: () => boolean;
 }
 
-function spriteDef(cat: CollisionCat, name: string): SpriteDef | undefined {
-  return cat === 'barricades' ? catalog.walls[name] : catalog.objects[cat][name];
+/** Pieces are edited one facing at a time: "Wall A1_N" and "Wall A1_E" have their own boxes. */
+function spriteDef(cat: CollisionCat, id: string): Piece | undefined {
+  const def = catalog.pieces[id];
+  return def && def.cat === cat ? def : undefined;
 }
 
 function namesOf(cat: CollisionCat): string[] {
-  return Object.keys(cat === 'barricades' ? catalog.walls : catalog.objects[cat]);
+  const out: string[] = [];
+  for (const base of catalog.bases[cat] ?? []) {
+    for (const dir of ['N', 'E', 'S', 'W']) if (catalog.pieces[`${base}_${dir}`]) out.push(`${base}_${dir}`);
+  }
+  return out;
 }
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
 export function mountCollisionEditor(host: HTMLElement, onChange: () => void): CollisionEditor {
-  let cat: CollisionCat = 'buildings';
+  let cat: CollisionCat = 'walls';
   let name = '';
   let sel = -1;
   let snapIndex = 2;
@@ -76,7 +83,7 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
       <header>
         <div class="ed-title">
           <b>Collision editor</b>
-          <div class="help">Draw the ground area each piece blocks. Saved for every map.</div>
+          <div class="help">Draw the ground area each piece blocks, per facing. Saved for every map.</div>
         </div>
         <button type="button" class="btn primary" id="coll-done">Done</button>
       </header>
@@ -98,7 +105,8 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
             <select id="coll-snap" aria-label="Snap"></select>
             <button type="button" id="coll-del" title="Delete the selected box (Delete)">Delete box</button>
             <button type="button" id="coll-guess" title="Guess a box from the sprite, then tweak it (G)">Guess</button>
-            <button type="button" id="coll-foot" title="Block the whole footprint (the default)">Footprint</button>
+            <button type="button" id="coll-auto" title="Go back to the boxes read from the sprite (the default)">Auto</button>
+            <button type="button" id="coll-foot" title="Block the whole footprint">Footprint</button>
             <button type="button" id="coll-none" title="Nothing blocks: actors walk through">No collision</button>
             <button type="button" id="coll-copy" title="Copy these boxes (Ctrl+C)">Copy</button>
             <button type="button" id="coll-paste" title="Paste boxes onto this piece (Ctrl+V)">Paste</button>
@@ -106,7 +114,7 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
             <button type="button" id="coll-ghost" title="Fade the sprite to see the ground">Fade sprite</button>
           </div>
           <p class="status" id="coll-status"></p>
-          <p class="help">Drag on empty ground to draw a box. Drag a box to move it, or a corner to resize. Right click or Delete removes a box. Shift turns snapping off while dragging. Guess (G) fits one box to the sprite: its front edges are read from the image, the back edges assume the piece sits centred in its footprint. The ring at the cursor is the player's size. Mirrored pieces use the same boxes turned to match. Pieces with no boxes drawn block their whole footprint (the dashed outline); drawing the first box replaces that default.</p>
+          <p class="help">Drag on empty ground to draw a box. Drag a box to move it, or a corner to resize. Right click or Delete removes a box. Shift turns snapping off while dragging. Guess (G) fits one box to the sprite: its front edges are read from the image, the back edges assume the piece sits centred in its footprint. The ring at the cursor is the player's size. Each facing has its own boxes. Pieces nobody has drawn use boxes worked out from the sprite (dashed); drawing the first box starts from those. Auto goes back to them.</p>
         </div>
       </div>
     </div>`;
@@ -144,7 +152,7 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
 
   const key = () => collisionKey(cat, name);
   const footprint = (): [number, number] => spriteDef(cat, name)?.footprint ?? [1, 1];
-  const current = () => boxesOf(cat, name, footprint());
+  const current = () => boxesOf(cat, name);
   const isOpen = () => !root.hidden;
 
   const scheduleSave = () => {
@@ -170,12 +178,12 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
     syncFields();
   };
 
-  /** The piece's own list, created from the footprint default the first time it is edited. */
+  /** The piece's own list, created from the sprite default the first time it is edited. */
   const ownBoxes = (): CollisionBox[] => {
     const k = key();
     let own = collision.table[k];
     if (!own) {
-      own = [footprintBox(footprint())];
+      own = autoBoxes(name).map((b) => ({ ...b }));
       collision.table[k] = own;
     }
     return own;
@@ -194,7 +202,9 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
     if (!last) return;
     if (last.boxes) collision.table[last.key] = last.boxes;
     else delete collision.table[last.key];
-    const [c, n] = last.key.split('/') as [CollisionCat, string];
+    const slash = last.key.indexOf('/');
+    const c = last.key.slice(0, slash) as CollisionCat;
+    const n = last.key.slice(slash + 1);
     if (c !== cat || n !== name) select(c, n);
     sel = -1;
     changed();
@@ -221,7 +231,7 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
       if (!def) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.style.backgroundImage = `url("${assetUrl(cat, def.file)}")`;
+      btn.style.backgroundImage = `url("${pieceUrl(n)}")`;
       btn.title = n;
       btn.className = n === name ? 'sel' : '';
       const own = collision.table[collisionKey(cat, n)];
@@ -250,7 +260,7 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
     nameEl.textContent = name || '—';
     const fp = footprint();
     kindEl.textContent = !info.custom
-      ? ` · ${fp[0]}×${fp[1]} footprint (default)`
+      ? ` · ${fp[0]}×${fp[1]} · ${info.boxes.length ? 'auto from the sprite' : 'no collision (auto)'}`
       : info.boxes.length === 0
         ? ' · no collision'
         : ` · ${info.boxes.length} box${info.boxes.length === 1 ? '' : 'es'}`;
@@ -307,11 +317,10 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
     let minY = Math.min(...pts.map((p) => p.y));
     let maxY = Math.max(...pts.map((p) => p.y));
     if (def) {
-      const a = gridToWorld(fp[0], fp[1]);
-      minX = Math.min(minX, a.x - def.anchor[0]);
-      maxX = Math.max(maxX, a.x - def.anchor[0] + def.size[0]);
-      minY = Math.min(minY, a.y - def.anchor[1]);
-      maxY = Math.max(maxY, a.y - def.anchor[1] + def.size[1]);
+      minX = Math.min(minX, -def.anchor[0] * ART);
+      maxX = Math.max(maxX, (def.size[0] - def.anchor[0]) * ART);
+      minY = Math.min(minY, -def.anchor[1] * ART);
+      maxY = Math.max(maxY, (def.size[1] - def.anchor[1]) * ART);
     }
     const cw = rect.width;
     const ch = rect.height;
@@ -369,11 +378,12 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
     }
 
     const def = spriteDef(cat, name);
-    const img = def ? image(assetUrl(cat, def.file)) : null;
+    const img = def ? image(pieceUrl(name)) : null;
     if (def && img) {
-      const a = toScreen(fp[0], fp[1]);
+      const a = toScreen(0, 0);
+      const k = ART * scale;
       g.globalAlpha = ghostSprite ? 0.3 : 0.85;
-      g.drawImage(img, a.x - def.anchor[0] * scale, a.y - def.anchor[1] * scale, def.size[0] * scale, def.size[1] * scale);
+      g.drawImage(img, a.x - def.anchor[0] * k, a.y - def.anchor[1] * k, def.size[0] * k, def.size[1] * k);
       g.globalAlpha = 1;
     }
 
@@ -551,11 +561,11 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
       sel = -1;
     }
     if (before && JSON.stringify(current().boxes) === before.boxes) {
-      // Nothing moved: a click on a default piece leaves it on the footprint default.
+      // Nothing moved: a click on a default piece leaves it on the sprite default.
       if (!before.own) delete collision.table[key()];
       syncFields();
     } else if (before && !before.own && collision.table[key()]?.length === 0) {
-      // A click without a drag on a default piece: stay on the footprint default.
+      // A click without a drag on a default piece: stay on the sprite default.
       delete collision.table[key()];
       syncFields();
     } else if (before) {
@@ -595,7 +605,7 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
 
   const guess = () => {
     const def = spriteDef(cat, name);
-    const img = def ? image(assetUrl(cat, def.file)) : null;
+    const img = def ? image(pieceUrl(name)) : null;
     if (!def || !img) {
       setStatus('The sprite has not loaded yet');
       return;
@@ -612,7 +622,8 @@ export function mountCollisionEditor(host: HTMLElement, onChange: () => void): C
 
   root.querySelector('#coll-guess')?.addEventListener('click', guess);
   root.querySelector('#coll-del')?.addEventListener('click', deleteSelected);
-  root.querySelector('#coll-foot')?.addEventListener('click', () => setBoxes(undefined));
+  root.querySelector('#coll-auto')?.addEventListener('click', () => setBoxes(undefined));
+  root.querySelector('#coll-foot')?.addEventListener('click', () => setBoxes([footprintBox(footprint())]));
   root.querySelector('#coll-none')?.addEventListener('click', () => setBoxes([]));
   root.querySelector('#coll-copy')?.addEventListener('click', copy);
   root.querySelector('#coll-paste')?.addEventListener('click', paste);

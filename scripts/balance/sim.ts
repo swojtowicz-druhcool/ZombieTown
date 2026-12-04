@@ -3,7 +3,7 @@
 //   node dist/balance-sim.mjs --runs 20 --skill average --build balanced --seed 1 > runs.jsonl
 // Each line of output is one run's stats as JSON.
 import { readFileSync } from 'node:fs';
-import { catalog, RES } from '../../src/catalog.ts';
+import { setManifests, TILESET, ZOMBIE_PACK } from '../../src/catalog.ts';
 import { cleanTable, collision } from '../../src/collision.ts';
 import { Game, input, STAGES, STAGE_LEN, type Zombie } from '../../src/game.ts';
 import { HH, HW, screenDeltaToGrid, screenDist } from '../../src/iso.ts';
@@ -53,16 +53,7 @@ const DEBUG_FROM = Number(args.get('debug') ?? 0);
 // ---------- assets ----------
 const root = process.cwd() + '/';
 const json = (p: string) => JSON.parse(readFileSync(root + p, 'utf8'));
-const res = (p: string) => json(p)[RES] ?? {};
-catalog.pairs = json('assets/tiles/tiles.json').pairs;
-catalog.tiles = res('assets/tiles/tiles.json');
-catalog.objects.buildings = res('assets/buildings/buildings.json');
-catalog.objects.props = res('assets/props/props.json');
-catalog.objects.vehicles = res('assets/vehicles/vehicles.json');
-catalog.objects.camp = res('assets/camp/camp.json');
-catalog.walls = res('assets/barricades/barricades.json');
-catalog.decals = res('assets/decals/decals.json');
-catalog.fx = res('assets/fx/fx.json');
+setManifests(json(`assets/tilesets/${TILESET}/tileset.json`), json(`assets/characters/${ZOMBIE_PACK}/zombies.json`));
 collision.table = cleanTable(json('assets/collision.json'));
 const map: TownMap = normalizeMap(json(`maps/${MAP}.json`));
 

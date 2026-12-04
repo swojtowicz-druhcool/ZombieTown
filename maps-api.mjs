@@ -92,7 +92,7 @@ export function deleteLevel(id) {
 }
 
 export function isMapBody(data) {
-  return Boolean(data && data.version === 1 && typeof data.cols === 'number' && data.vertices);
+  return Boolean(data && data.version === 2 && typeof data.cols === 'number' && data.ground && typeof data.ground === 'object');
 }
 
 export function writeLevel(id, data) {

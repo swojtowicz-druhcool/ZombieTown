@@ -1,0 +1,4 @@
+- Bundle `scripts/collision-check.ts` with esbuild into `dist/collision-check.mjs` before running it with `node`.
+- Art lives in `assets/tilesets/<name>/` and `assets/characters/<pack>/`; the active ones are `TILESET`, `ZOMBIE_PACK` and `PLAYER` in `src/catalog.ts`.
+- After adding or changing art, run `npm run assets` to rebuild `tileset.json` and `zombies.json` (manifests plus default collision boxes).
+- Run `npm test` to execute the asset, map and generator checks (`scripts/asset-check.ts`).

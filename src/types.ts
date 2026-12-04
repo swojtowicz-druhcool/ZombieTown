@@ -1,78 +1,71 @@
-export type Terrain = 'grass' | 'dirt' | 'rubble' | 'sidewalk' | 'asphalt' | 'lot';
+/** Which way a piece faces. Each tileset piece comes drawn in all four. */
+export type Dir = 'N' | 'E' | 'S' | 'W';
 
-export type ObjCat = 'buildings' | 'props' | 'vehicles' | 'camp';
+export const DIRS: readonly Dir[] = ['N', 'E', 'S', 'W'];
 
-export type WallType = 'plank' | 'sand' | 'chain';
+/** Placeable piece categories, one editor layer each. */
+export type ObjCat = 'walls' | 'details' | 'flora' | 'props' | 'vehicles';
 
-export type LayerId =
-  | 'ground'
-  | 'roads'
-  | 'decals'
-  | 'buildings'
-  | 'props'
-  | 'vehicles'
-  | 'barricades'
-  | 'camp';
+export const OBJ_CATS: readonly ObjCat[] = ['walls', 'details', 'flora', 'props', 'vehicles'];
+
+/** Every piece category in a tileset, ground and decals included. */
+export type PieceCat = 'ground' | 'decals' | ObjCat;
+
+export type LayerId = PieceCat;
 
 export interface MapObject {
   cat: ObjCat;
+  /** Piece name without its facing, like "Wall A1". */
   name: string;
+  dir: Dir;
   gx: number;
   gy: number;
-  /** Mirrored left-right. In this iso view that turns a north–south piece to face west–east. */
-  flip?: boolean;
-}
-
-export interface Wall {
-  gx: number;
-  gy: number;
-  type: WallType;
-  gate: 'x' | 'y' | null;
-}
-
-export interface Mark {
-  name: string;
-  gx: number;
-  gy: number;
-  /** Mirrored left-right. In this iso view that turns a north–south piece to face west–east. */
-  flip?: boolean;
 }
 
 export interface Decal {
   name: string;
+  dir: Dir;
+  /** Origin of the decal's cell canvas. May be fractional, so splats sit anywhere. */
   gx: number;
   gy: number;
-  /** Mirrored left-right. In this iso view that turns a north–south piece to face west–east. */
-  flip?: boolean;
 }
 
 export interface TownMap {
-  version: 1;
+  version: 2;
+  tileset: string;
   cols: number;
   rows: number;
-  vertices: Record<string, string>;
-  marks: Mark[];
+  /** Ground piece id per cell, keyed "x,y", like "Ground B1_N". Missing cells use the map's default. */
+  ground: Record<string, string>;
   decals: Decal[];
   objects: MapObject[];
-  walls: Wall[];
 }
 
+/** A tileset piece drawn in one facing. Pixel anchor sits on the footprint's north corner. */
 export interface SpriteDef {
   file: string;
   size: [number, number];
   anchor: [number, number];
-  footprint?: [number, number];
-  fx_points?: Record<string, [number, number]>;
-  kind?: string;
+  footprint: [number, number];
 }
 
+export interface Piece extends SpriteDef {
+  cat: PieceCat;
+  base: string;
+  dir: Dir;
+  /** Default collision, in cells from the footprint's north corner. */
+  boxes: { x0: number; y0: number; x1: number; y1: number }[];
+  /** Wall pieces: the cell edges they stand on, from n (y = 0), e (x = 1), s (y = 1), w (x = 0). */
+  edges?: string;
+}
+
+/** A strip of square frames played once, like a blood splash. */
 export interface FxDef {
+  file: string;
   frames: number;
   frame_size: [number, number];
-  fps: number;
-  loop: boolean;
   anchor: [number, number];
-  file: string;
+  group: string;
 }
 
 export interface Camera {

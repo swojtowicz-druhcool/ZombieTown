@@ -1,36 +1,60 @@
 import { loadCollision } from './collision';
-import type { FxDef, ObjCat, SpriteDef } from './types';
+import type { Dir, FxDef, Piece, PieceCat } from './types';
 
-export const RES = '@256';
+/** The tileset maps are built from, under assets/tilesets. */
+export const TILESET = 'zombiecity1';
+/** The zombie pack, under assets/characters. */
+export const ZOMBIE_PACK = 'zombiepack1';
+/** The player's sheets, under assets/characters. */
+export const PLAYER = 'player';
+/** Ground a cell shows until something is painted on it. */
+export const DEFAULT_GROUND = 'Ground A1_N';
 
-export interface GroundTileDef {
-  file: string;
-  size: [number, number];
-  anchor: [number, number];
-  corners?: { n: string; e: string; s: string; w: string };
+/** One zombie look: its animation sheets (8 facing rows of `frames` square cells). */
+export interface ZombieLook {
+  cell: number;
+  frames: number;
+  /** Where the feet are in a cell, in sheet pixels. */
+  foot: [number, number];
+  /** Typical figure height in sheet pixels, to size every look the same. */
+  height: number;
+  walk: string[];
+  attack: string[];
+  die: string[];
+}
+
+/** The player's animation sheets by name (Idle, Run, RunAttack, Die...), same layout as zombie sheets. */
+export interface PlayerLook {
+  cell: number;
+  frames: number;
+  foot: [number, number];
+  height: number;
+  /** Sheet name to its file under assets/characters. */
+  sheets: Record<string, string>;
 }
 
 export interface Catalog {
-  pairs: [string, string][];
-  tiles: Record<string, GroundTileDef>;
-  objects: Record<ObjCat, Record<string, SpriteDef>>;
-  walls: Record<string, SpriteDef>;
-  decals: Record<string, SpriteDef>;
+  /** Piece id ("Wall A1_N") to its sprite and collision. */
+  pieces: Record<string, Piece>;
+  /** Piece names per category, in palette order. */
+  bases: Record<PieceCat, string[]>;
+  looks: Record<string, ZombieLook>;
   fx: Record<string, FxDef>;
+  player: PlayerLook | null;
 }
 
 export const catalog: Catalog = {
-  pairs: [],
-  tiles: {},
-  objects: { buildings: {}, props: {}, vehicles: {}, camp: {} },
-  walls: {},
-  decals: {},
+  pieces: {},
+  bases: { ground: [], decals: [], walls: [], details: [], flora: [], props: [], vehicles: [] },
+  looks: {},
   fx: {},
+  player: null,
 };
 
 const images = new Map<string, HTMLImageElement>();
 
 export function image(src: string): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
   let img = images.get(src);
   if (!img) {
     img = new Image();
@@ -42,11 +66,11 @@ export function image(src: string): HTMLImageElement | null {
 
 export function loadImage(src: string): Promise<void> {
   const ready = image(src);
-  if (ready) return Promise.resolve();
+  if (ready || typeof Image === 'undefined') return Promise.resolve();
   const img = images.get(src)!;
   return new Promise((resolve) => {
-    img.onload = () => resolve();
-    img.onerror = () => resolve();
+    img.addEventListener('load', () => resolve(), { once: true });
+    img.addEventListener('error', () => resolve(), { once: true });
   });
 }
 
@@ -56,62 +80,62 @@ async function getJson(url: string): Promise<Record<string, unknown>> {
   return res.json() as Promise<Record<string, unknown>>;
 }
 
+/** Fill the catalog from the manifests scripts/build-assets.mjs writes. */
+export function setManifests(tileset: Record<string, unknown>, zombies: Record<string, unknown>, player?: Record<string, unknown>): void {
+  catalog.pieces = (tileset.pieces ?? {}) as Record<string, Piece>;
+  const bases = (tileset.bases ?? {}) as Partial<Record<PieceCat, string[]>>;
+  for (const cat of Object.keys(catalog.bases) as PieceCat[]) catalog.bases[cat] = bases[cat] ?? [];
+  catalog.looks = (zombies.looks ?? {}) as Record<string, ZombieLook>;
+  catalog.fx = (zombies.fx ?? {}) as Record<string, FxDef>;
+  catalog.player = player?.sheets ? (player as unknown as PlayerLook) : null;
+}
+
 export async function loadCatalog(): Promise<void> {
-  const [tiles, buildings, props, vehicles, camp, barricades, decals, fx] = await Promise.all([
-    getJson('/assets/tiles/tiles.json'),
-    getJson('/assets/buildings/buildings.json'),
-    getJson('/assets/props/props.json'),
-    getJson('/assets/vehicles/vehicles.json'),
-    getJson('/assets/camp/camp.json'),
-    getJson('/assets/barricades/barricades.json'),
-    getJson('/assets/decals/decals.json'),
-    getJson('/assets/fx/fx.json'),
+  const [tileset, zombies, player] = await Promise.all([
+    getJson(`/assets/tilesets/${TILESET}/tileset.json`),
+    getJson(`/assets/characters/${ZOMBIE_PACK}/zombies.json`),
+    getJson(`/assets/characters/${PLAYER}/player.json`).catch(() => undefined),
     loadCollision(),
   ]);
-  catalog.pairs = tiles.pairs as [string, string][];
-  catalog.tiles = (tiles[RES] ?? {}) as Record<string, GroundTileDef>;
-  catalog.objects.buildings = (buildings[RES] ?? {}) as Record<string, SpriteDef>;
-  catalog.objects.props = (props[RES] ?? {}) as Record<string, SpriteDef>;
-  catalog.objects.vehicles = (vehicles[RES] ?? {}) as Record<string, SpriteDef>;
-  catalog.objects.camp = (camp[RES] ?? {}) as Record<string, SpriteDef>;
-  catalog.walls = (barricades[RES] ?? {}) as Record<string, SpriteDef>;
-  catalog.decals = (decals[RES] ?? {}) as Record<string, SpriteDef>;
-  catalog.fx = (fx[RES] ?? {}) as Record<string, FxDef>;
+  setManifests(tileset, zombies, player);
 }
 
-export function sprite(cat: ObjCat, name: string): SpriteDef | undefined {
-  return catalog.objects[cat][name];
+export function pieceId(base: string, dir: Dir): string {
+  return `${base}_${dir}`;
 }
 
-/** A mirrored piece covers the same cells with its two axes swapped. */
-export function footprintOf(cat: ObjCat, name: string, flip = false): [number, number] {
-  const [a, b] = sprite(cat, name)?.footprint ?? [1, 1];
-  return flip ? [b, a] : [a, b];
+export function piece(base: string, dir: Dir): Piece | undefined {
+  return catalog.pieces[pieceId(base, dir)];
 }
 
-export function assetUrl(cat: string, file: string): string {
-  return `/assets/${cat}/${file}`;
+export function pieceById(id: string): Piece | undefined {
+  return catalog.pieces[id];
 }
 
-export function groundUrl(name: string): string {
-  return `/assets/tiles/${RES}/${name}.png`;
+/** The base name and facing of a piece id. */
+export function splitId(id: string): { base: string; dir: Dir } {
+  return { base: id.slice(0, -2), dir: id.slice(-1) as Dir };
 }
 
-export function decalUrl(name: string): string {
-  return `/assets/decals/${RES}/${name}.png`;
+/** Footprint in cells. Square pieces turn in place, so facing doesn't change it. */
+export function footprintOf(base: string, dir: Dir): [number, number] {
+  return piece(base, dir)?.footprint ?? [1, 1];
 }
 
-export function fxUrl(def: FxDef): string {
-  const file = def.file.split('/').pop() ?? def.file;
-  return `/assets/fx/${RES}/${file}`;
+export function tileUrl(file: string): string {
+  return `/assets/tilesets/${TILESET}/${file}`;
 }
 
-/** Base ground types declared by the tileset pairs, in first-seen order. */
-export function terrainNames(): string[] {
-  const names: string[] = [];
-  for (const [base, over] of catalog.pairs) {
-    if (!names.includes(base)) names.push(base);
-    if (!names.includes(over)) names.push(over);
-  }
-  return names;
+export function pieceUrl(id: string): string {
+  const def = catalog.pieces[id];
+  return tileUrl(def?.file ?? `${id}.png`);
+}
+
+export function packUrl(file: string): string {
+  return `/assets/characters/${ZOMBIE_PACK}/${file}`;
+}
+
+/** A file under assets/characters, as the player manifest names them. */
+export function charUrl(file: string): string {
+  return `/assets/characters/${file}`;
 }

@@ -1,7 +1,6 @@
-import { assetUrl, catalog, decalUrl, fxUrl, groundUrl, loadImage } from './catalog';
+import { catalog, charUrl, loadImage, packUrl, pieceId, pieceUrl } from './catalog';
 import { gridToWorld, groundDist, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
-import { groundTile } from './mapdata';
-import { emptyIndex, fits, inHazard, indexMap, type MapIndex } from './mapdata';
+import { emptyIndex, fits, groundAt, inHazard, indexMap, objectId, type MapIndex } from './mapdata';
 import { rollOffer, type Perk, type Ranks } from './perks';
 import type { Camera, TownMap } from './types';
 import { loadZoom, saveZoom } from './zoom';
@@ -38,7 +37,30 @@ export interface Zombie extends Actor {
   /** Elite rush / boss summon timer, and seconds of rush left. */
   abilityCd?: number;
   rush?: number;
+  /** Screen-space heading in radians (0 = east, clockwise), for directional sprites. */
+  face?: number;
+  /** Seconds left in the current melee swing; set while the zombie is biting. */
+  swing?: number;
+  /** Which of its look's attack animations the current swing plays. */
+  attack?: number;
+  /** The zombie pack look it is drawn with, like "ZombieMale3". */
+  look?: string;
 }
+
+/** A sprite-drawn zombie playing its death animation where it fell. */
+export interface Corpse extends Actor {
+  face: number;
+  t0: number;
+  scale: number;
+  look: string;
+  /** Which of the look's death animations plays. */
+  die: number;
+}
+
+/** How long a corpse stays on the ground, fade included. */
+export const CORPSE_MS = 4000;
+/** One melee swing: an attack animation's 15 frames at 20 fps. */
+export const ATTACK_S = 0.75;
 
 export type StageType = 'horde' | 'wave' | 'elite' | 'boss';
 
@@ -149,6 +171,9 @@ export interface FxBurst {
   t0: number;
   life: number;
   angle?: number;
+  /** Size of a strip effect, and how far above the ground it bursts, in world units. */
+  scale?: number;
+  lift?: number;
 }
 
 /** An expanding ground ring: explosions, frost pulses, second wind. */
@@ -191,6 +216,7 @@ export class Game {
   gems: Gem[] = [];
   pickups: Pickup[] = [];
   fx: FxBurst[] = [];
+  corpses: Corpse[] = [];
   rings: Ring[] = [];
   turrets: Turret[] = [];
   decoy: (Actor & { life: number }) | null = null;
@@ -213,8 +239,12 @@ export class Game {
   ranks: Ranks = {};
   moving = false;
   aim: number | null = null;
+  /** Screen angle the player's body faces: the aim while shooting, else the way they last moved. */
+  face = Math.PI / 2;
   shake = 0;
   over = false;
+  /** performance.now() when the player went down, for the death animation. */
+  diedAt = 0;
   offer: Perk[] | null = null;
   offerId = 0;
   levelId = 'town';
@@ -336,10 +366,12 @@ export class Game {
     this.playerHurt = Math.max(0, this.playerHurt - dt);
     const now = performance.now();
     this.fx = this.fx.filter((f) => now - f.t0 < f.life * 1000);
+    this.corpses = this.corpses.filter((c) => now - c.t0 < CORPSE_MS);
     this.rings = this.rings.filter((r) => now - r.t0 < r.life * 1000);
 
     if (this.editing || this.offer || this.over || this.cleared || this.picking) {
       this.moving = false;
+      this.aim = null;
       input.dash = false;
       this.followCamera(dt, true);
       return;
@@ -352,6 +384,7 @@ export class Game {
     this.followCamera(dt, false);
     this.updateZombies(dt);
     this.shoot(dt);
+    this.face = this.aim ?? (this.moving ? Math.atan2(this.lastDir.y, this.lastDir.x) : this.face);
     this.tickPerks(dt);
     this.updateBullets(dt);
     this.updateDrops(dt);
@@ -575,6 +608,8 @@ export class Game {
       const dy = target.gy - z.gy;
       let sx = (dx - dy) * HW;
       let sy = (dx + dy) * HH;
+      if (sx || sy) z.face = Math.atan2(sy, sx);
+      if (z.swing) z.swing = Math.max(0, z.swing - dt);
       for (const o of this.zombies) {
         if (o === z) continue;
         const dist = screenDist(z.gx, z.gy, o.gx, o.gy);
@@ -591,6 +626,11 @@ export class Game {
       this.move(z, step.gx, step.gy, z.radius);
       const touch = screenDist(z.gx, z.gy, this.player.gx, this.player.gy);
       if (touch < z.hitR + 14 * U) {
+        // Each swing plays one attack animation through, picked at random.
+        if (!z.swing) {
+          z.swing = ATTACK_S;
+          z.attack = Math.floor(Math.random() * Math.max(1, lookOf(z)?.attack.length ?? 1));
+        }
         this.hurtPlayer(z.bite * dt * Math.min(scale, 2.2) * lateScale(this.time, LATE_BITE));
       }
     }
@@ -650,6 +690,7 @@ export class Game {
     }
     this.hp = 0;
     this.over = true;
+    this.diedAt = performance.now();
   }
 
   private ring(at: Actor, r: number, color: string, life = 0.4): void {
@@ -908,7 +949,15 @@ export class Game {
     }
     if (this.rank('leech')) this.hp = Math.min(this.maxHp, this.hp + 2 * this.rank('leech'));
     if (this.rank('hitrun')) this.hitrunT = this.rank('hitrun') >= 2 ? 2.5 : 1.5;
-    this.fx.push({ name: 'hit_flash', gx: z.gx, gy: z.gy, t0: performance.now(), life: 8 / 20 });
+    const look = lookOf(z);
+    const splash = splashFor(z);
+    if (splash) {
+      this.fx.push({ name: splash, gx: z.gx, gy: z.gy, t0: performance.now(), life: 15 / 24, scale: Math.min(2, z.scale), lift: 36 * z.scale * U });
+    }
+    if (look && z.look) {
+      const die = Math.floor(Math.random() * Math.max(1, look.die.length));
+      this.corpses.push({ gx: z.gx, gy: z.gy, face: z.face ?? Math.PI / 2, t0: performance.now(), scale: z.scale, look: z.look, die });
+    }
     if (z.kind === 'brute') this.shake = Math.max(this.shake, 6);
   }
 
@@ -1012,6 +1061,7 @@ export class Game {
     this.gems = [];
     this.pickups = [];
     this.fx = [];
+    this.corpses = [];
     this.rings = [];
     this.turrets = [];
     this.decoy = null;
@@ -1087,6 +1137,10 @@ function pickKind(time: number): Zombie['kind'] {
 }
 
 function zombieSpec(kind: Zombie['kind'], time: number): Omit<Zombie, 'gx' | 'gy' | 'phase'> {
+  return { ...baseSpec(kind, time), look: pickLook(kind) };
+}
+
+function baseSpec(kind: Zombie['kind'], time: number): Omit<Zombie, 'gx' | 'gy' | 'phase'> {
   // Health grows with time; x0.75 keeps the early game winnable.
   const hpScale = 0.75 * (1 + time / 90) * lateScale(time, LATE_HP);
   if (kind === 'runner') {
@@ -1104,28 +1158,63 @@ function zombieSpec(kind: Zombie['kind'], time: number): Omit<Zombie, 'gx' | 'gy
   return { kind, hp: 3 * hpScale, maxHp: 3 * hpScale, speed: 78 * U, radius: 0.22, hitR: 18 * U, color: '#6d8f5e', skin: '#c5c09a', scale: 1, hit: 0, bite: 8 };
 }
 
+/** Zombie pack looks each kind is drawn from, by folder name. */
+const LOOK_POOLS: Record<Zombie['kind'], RegExp> = {
+  walker: /^Zombie(Male|Female|Cop|Soldier|General)\d+$/,
+  runner: /^ZombieRadioactive\d+$/,
+  brute: /^ZombieHulk\d+$/,
+  elite: /^ZombieMonster\d+$/,
+  boss: /^ZombieHulk\d+$/,
+};
+
+/** How many walker looks one level uses, so a run only loads a handful of sheets. */
+const WALKER_LOOKS = 8;
+let walkerRoster: string[] = [];
+
+function looksFor(kind: Zombie['kind']): string[] {
+  const all = Object.keys(catalog.looks).filter((name) => LOOK_POOLS[kind].test(name));
+  return all.length ? all : Object.keys(catalog.looks);
+}
+
+/** Pick a fresh set of walker looks for the next level. */
+export function rollRoster(): void {
+  walkerRoster = looksFor('walker')
+    .map((name) => ({ name, k: Math.random() }))
+    .sort((a, b) => a.k - b.k)
+    .slice(0, WALKER_LOOKS)
+    .map((r) => r.name);
+}
+
+function pickLook(kind: Zombie['kind']): string | undefined {
+  const pool = kind === 'walker' && walkerRoster.length ? walkerRoster : looksFor(kind);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function lookOf(z: Zombie) {
+  return z.look ? catalog.looks[z.look] : undefined;
+}
+
+/** A blood splash strip, or acid for the radioactive ones. */
+function splashFor(z: Zombie): string | undefined {
+  const group = z.look?.startsWith('ZombieRadioactive') ? 'Acid' : 'Blood';
+  const names = Object.keys(catalog.fx).filter((name) => catalog.fx[name]?.group === group);
+  return names[Math.floor(Math.random() * names.length)];
+}
+
 export async function preloadUsed(map: TownMap): Promise<void> {
+  rollRoster();
   const urls = new Set<string>();
-  for (const name of Object.keys(catalog.tiles)) urls.add(groundUrl(name));
   for (let y = 0; y < map.rows; y++) {
-    for (let x = 0; x < map.cols; x++) {
-      const id = groundTile(map, x, y);
-      if (!id.startsWith('mix:')) urls.add(groundUrl(id));
-    }
+    for (let x = 0; x < map.cols; x++) urls.add(pieceUrl(groundAt(map, x, y)));
   }
-  for (const m of map.marks) urls.add(decalUrl(m.name));
-  for (const d of map.decals) {
-    const def = catalog.decals[d.name];
-    if (def) urls.add(assetUrl('decals', def.file));
+  for (const d of map.decals) urls.add(pieceUrl(pieceId(d.name, d.dir)));
+  for (const o of map.objects) urls.add(pieceUrl(objectId(o)));
+  // Walk sheets up front; attack and death sheets load the first time they're needed.
+  for (const name of walkerRoster) {
+    const walk = catalog.looks[name]?.walk[0];
+    if (walk) urls.add(packUrl(walk));
   }
-  for (const o of map.objects) {
-    const def = catalog.objects[o.cat][o.name];
-    if (def) urls.add(assetUrl(o.cat, def.file));
-  }
-  for (const name of ['hit_flash', 'muzzle_flash', 'fire', 'smoke']) {
-    const fx = catalog.fx[name];
-    if (fx) urls.add(fxUrl(fx));
-  }
-  urls.add('/assets/icons/@64/medkit.png');
+  for (const def of Object.values(catalog.fx)) urls.add(packUrl(def.file));
+  for (const file of Object.values(catalog.player?.sheets ?? {})) urls.add(charUrl(file));
   await Promise.all([...urls].map((u) => loadImage(u)));
 }
