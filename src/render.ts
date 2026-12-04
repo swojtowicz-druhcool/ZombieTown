@@ -548,10 +548,29 @@ const PLAYER_DIE_FPS = 15;
 /** Player speed the run animation is timed for. */
 const RUN_SPEED = 220 * (TW / 128);
 const WALK_FPS_P = 15;
-/** Below this share of full speed (a lightly pushed thumbstick) the player walks instead of running. */
-const WALK_BELOW = 0.3;
+/**
+ * Below half of full speed (a part-pushed thumbstick) the player walks instead of running.
+ * The gap between the two thresholds keeps a wobbling thumb from flicking between them.
+ */
+const WALK_ENTER = 0.45;
+const WALK_EXIT = 0.55;
 /** Player speed the walk animation is timed for. */
-const PLAYER_WALK_SPEED = RUN_SPEED * WALK_BELOW * 0.8;
+const PLAYER_WALK_SPEED = RUN_SPEED * 0.3;
+/**
+ * The player's stride, carried from frame to frame: frames advance by elapsed time times the
+ * current pace, so a change of speed or sheet carries on mid-stride instead of jumping.
+ */
+const gait = { last: 0, phase: 0, moving: false, walking: false };
+
+function stride(now: number, fps: number, pace: number, n: number): number {
+  // The decoy draws the player too: only step once per rendered frame.
+  if (now !== gait.last) {
+    const dt = Math.min(0.1, Math.max(0, (now - gait.last) / 1000));
+    gait.phase = (gait.phase + (dt * fps * pace) / n) % 1;
+    gait.last = now;
+  }
+  return Math.floor(gait.phase * n) % n;
+}
 /** Idle loops cycle through these, so the player fidgets now and then. */
 const IDLES = ['Idle', 'Idle', 'Idle2', 'Idle', 'Idle', 'Idle3'];
 
@@ -573,15 +592,24 @@ function playerPose(look: PlayerLook, game: Game, now: number): { sheet: string;
     let sheet = a <= Math.PI / 4 + 0.01 ? 'Run' : a >= (3 * Math.PI) / 4 - 0.01 ? 'RunBackwards' : rel > 0 ? 'StrafeRight' : 'StrafeLeft';
     if (!has(sheet)) sheet = 'Run';
     const speed = game.moveSpeed * game.throttle;
+    if (!gait.moving) {
+      gait.moving = true;
+      gait.phase = 0;
+      gait.last = now;
+      gait.walking = game.throttle < 0.5;
+    } else {
+      gait.walking = game.throttle < (gait.walking ? WALK_EXIT : WALK_ENTER);
+    }
     // The walk sheet only steps forward, so slow strafing and backing up keep their own sheets.
-    if (game.throttle < WALK_BELOW && game.dashT <= 0 && sheet === 'Run' && has('Walk')) {
-      const pace = Math.max(0.5, Math.min(1.5, speed / PLAYER_WALK_SPEED));
-      return { sheet: 'Walk', frame: Math.floor(t * WALK_FPS_P * pace) % n };
+    if (gait.walking && game.dashT <= 0 && sheet === 'Run' && has('Walk')) {
+      const pace = Math.max(0.5, Math.min(1.8, speed / PLAYER_WALK_SPEED));
+      return { sheet: 'Walk', frame: stride(now, WALK_FPS_P, pace, n) };
     }
     if (shooting && has(`${sheet}Attack`)) sheet = `${sheet}Attack`;
     const pace = Math.max(0.6, Math.min(2, speed / RUN_SPEED));
-    return { sheet, frame: Math.floor(t * RUN_FPS * pace) % n };
+    return { sheet, frame: stride(now, RUN_FPS, pace, n) };
   }
+  gait.moving = false;
   if (shooting && has('Attack1')) return { sheet: 'Attack1', frame: Math.floor(t * SHOOT_FPS) % n };
   const loop = Math.floor((t * IDLE_FPS) / n);
   const idle = IDLES[loop % IDLES.length] ?? 'Idle';
