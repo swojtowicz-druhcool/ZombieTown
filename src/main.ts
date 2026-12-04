@@ -8,6 +8,7 @@ import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, lev
 import { icon, perkIcons } from './icons';
 import { BRANCHES, leadsTo, type Perk } from './perks';
 import { drawWorld, type DrawOpts } from './render';
+import { mountTouchControls } from './touch';
 import '@fontsource/creepster/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
@@ -120,6 +121,7 @@ picker.innerHTML = `
 hud.hidden = true;
 hud.append(stats);
 phone.append(hud, stageBanner, bossBar, banner, modal, devBtn, dev, levelsBtn, picker, loading);
+const touch = mountTouchControls(phone, canvas);
 
 // The canvas, not the frame: the desktop editor sidebar takes part of the frame.
 const view = (): View => {
@@ -282,6 +284,10 @@ let shownOver = false;
 let onSpace = () => {};
 
 function syncUi(game: Game): void {
+  touch.sync(
+    !game.editing && !game.picking && !game.offer && !game.over && !game.cleared && !hud.hidden,
+    game.rank('dash') > 0,
+  );
   const hp = hud.querySelector('#hp > span') as HTMLElement;
   const xp = hud.querySelector('#xp > span') as HTMLElement;
   const clock = hud.querySelector('#clock') as HTMLElement;
@@ -304,7 +310,10 @@ function syncUi(game: Game): void {
   lv.textContent = String(game.level);
   hpText.textContent = `${Math.max(0, Math.ceil(game.hp))} / ${game.maxHp}`;
   hud.classList.toggle('low', game.hp / game.maxHp < 0.3);
-  hint.textContent = `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own · Space opens the editor · \` dev options`;
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  hint.textContent = coarse
+    ? `Drag the thumbstick to move${game.rank('dash') ? ' · tap Dash to dash' : ''} · guns fire on their own`
+    : `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own · Space opens the editor · \` dev options`;
   const mapname = hud.querySelector('#mapname') as HTMLElement;
   mapname.textContent = levelTitle(game.levelId);
 

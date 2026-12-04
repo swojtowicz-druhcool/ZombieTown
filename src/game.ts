@@ -199,6 +199,8 @@ export const input = {
   keys: new Set<string>(),
   /** Set on a Shift press, so even a quick tap dashes. */
   dash: false,
+  /** Touch thumbstick, -1..1 on each axis in screen space; its length sets the walking speed. */
+  stick: { x: 0, y: 0 },
   x: 0,
   y: 0,
 };
@@ -573,7 +575,15 @@ export class Game {
     if (input.keys.has('KeyS') || input.keys.has('ArrowDown')) sy += 1;
     if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) sx -= 1;
     if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) sx += 1;
-    const len = Math.hypot(sx, sy);
+    let len = Math.hypot(sx, sy);
+    /** Share of full speed: keys always run flat out, the stick scales with how far it's pushed. */
+    let throttle = 1;
+    if (!len && (input.stick.x || input.stick.y)) {
+      sx = input.stick.x;
+      sy = input.stick.y;
+      len = Math.hypot(sx, sy);
+      throttle = Math.min(1, len);
+    }
     if (len) this.lastDir = { x: sx / len, y: sy / len };
 
     this.dashCd = Math.max(0, this.dashCd - dt);
@@ -609,7 +619,7 @@ export class Game {
 
     this.moving = len > 0;
     if (!len) return;
-    const v = this.moveSpeed * dt;
+    const v = this.moveSpeed * throttle * dt;
     const step = screenDeltaToGrid((sx / len) * v, (sy / len) * v);
     this.move(this.player, step.gx, step.gy, 0.22);
   }
