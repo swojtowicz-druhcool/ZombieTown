@@ -553,6 +553,11 @@ const IDLE_FPS = 10;
 const PLAYER_DIE_FPS = 15;
 /** Player speed the run animation is timed for. */
 const RUN_SPEED = 220 * (TW / 128);
+const WALK_FPS_P = 15;
+/** Below this share of full speed (a lightly pushed thumbstick) the player walks instead of running. */
+const WALK_BELOW = 0.3;
+/** Player speed the walk animation is timed for. */
+const PLAYER_WALK_SPEED = RUN_SPEED * WALK_BELOW * 0.8;
 /** Idle loops cycle through these, so the player fidgets now and then. */
 const IDLES = ['Idle', 'Idle', 'Idle2', 'Idle', 'Idle', 'Idle3'];
 
@@ -573,8 +578,14 @@ function playerPose(look: PlayerLook, game: Game, now: number): { sheet: string;
     // Clockwise from the facing, on screen, is the figure's right.
     let sheet = a <= Math.PI / 4 + 0.01 ? 'Run' : a >= (3 * Math.PI) / 4 - 0.01 ? 'RunBackwards' : rel > 0 ? 'StrafeRight' : 'StrafeLeft';
     if (!has(sheet)) sheet = 'Run';
+    const speed = game.moveSpeed * game.throttle;
+    // The walk sheet only steps forward, so slow strafing and backing up keep their own sheets.
+    if (game.throttle < WALK_BELOW && game.dashT <= 0 && sheet === 'Run' && has('Walk')) {
+      const pace = Math.max(0.5, Math.min(1.5, speed / PLAYER_WALK_SPEED));
+      return { sheet: 'Walk', frame: Math.floor(t * WALK_FPS_P * pace) % n };
+    }
     if (shooting && has(`${sheet}Attack`)) sheet = `${sheet}Attack`;
-    const pace = Math.max(0.6, Math.min(2, game.moveSpeed / RUN_SPEED));
+    const pace = Math.max(0.6, Math.min(2, speed / RUN_SPEED));
     return { sheet, frame: Math.floor(t * RUN_FPS * pace) % n };
   }
   if (shooting && has('Attack1')) return { sheet: 'Attack1', frame: Math.floor(t * SHOOT_FPS) % n };

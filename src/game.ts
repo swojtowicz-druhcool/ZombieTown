@@ -253,6 +253,8 @@ export class Game {
   pickup = 34 * U;
   ranks: Ranks = {};
   moving = false;
+  /** Share of full speed the player is moving at: below 1 only when the touch stick is part-pushed. */
+  throttle = 1;
   aim: number | null = null;
   /** Screen angle the player's body faces: the aim while shooting, else the way they last moved. */
   face = Math.PI / 2;
@@ -576,7 +578,7 @@ export class Game {
     if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) sx -= 1;
     if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) sx += 1;
     let len = Math.hypot(sx, sy);
-    /** Share of full speed: keys always run flat out, the stick scales with how far it's pushed. */
+    // Share of full speed: keys always run flat out, the stick scales with how far it's pushed.
     let throttle = 1;
     if (!len && (input.stick.x || input.stick.y)) {
       sx = input.stick.x;
@@ -584,6 +586,7 @@ export class Game {
       len = Math.hypot(sx, sy);
       throttle = Math.min(1, len);
     }
+    this.throttle = throttle;
     if (len) this.lastDir = { x: sx / len, y: sy / len };
 
     this.dashCd = Math.max(0, this.dashCd - dt);
