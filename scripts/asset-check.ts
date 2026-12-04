@@ -6,6 +6,7 @@ import { catalog, pieceId, PLAYER, setManifests, setTileset, TILESETS, ZOMBIE_PA
 import { DENSITIES, generateMap, MAP_KINDS } from '../src/generate.ts';
 import { fits, groundAt, indexMap, inWater, isTownMap, isWaterGround, objectId, placementOk, resizeMap } from '../src/mapdata.ts';
 import { FlowField } from '../src/pathfind.ts';
+import { NEIGHBOURS, PERIOD, spreadAlpha, spreadsAt, terrainOf, terrainOfBase } from '../src/terrain.ts';
 import type { TownMap } from '../src/types.ts';
 
 let failed = 0;
@@ -211,6 +212,49 @@ for (const kind of MAP_KINDS) {
   const bare = generateMap(kind.id, 5, { density: none as never });
   check(indexMap(bare).water.length === 0, `${kind.id}: water at 0%`);
   check(!bare.objects.some((o) => o.cat === 'vehicles'), `${kind.id}: vehicles at 0%`);
+}
+
+// ---------- Terrain transitions ----------
+
+for (const set of TILESETS) {
+  setTileset(manifests.get(set.id) ?? {});
+  for (const base of catalog.bases.ground) {
+    check(!!terrainOf(pieceId(base, 'N')), `${set.id}: ${base} has no terrain; add it to TERRAINS in src/terrain.ts`);
+    if (isWaterGround(pieceId(base, 'N'))) check(!terrainOfBase(set.id, base)?.takes, `${set.id}: water ${base} would take transitions`);
+  }
+  const styles = new Set(catalog.bases.ground.map((b) => terrainOf(pieceId(b, 'N'))?.spread).filter((s) => !!s));
+  for (const style of styles) {
+    if (!style) continue;
+    // A spreading terrain fully covers the strip where it touches, and two cells taking the
+    // same neighbour (one by its edge, one by its corner) agree along their shared edge.
+    check(style.reach - style.amp - style.feather > 0.03, `${set.id}: an edge style leaves a seam where it touches`);
+    for (let i = 0; i <= 20; i++) {
+      const s = i / 20;
+      for (const [dx, dy] of NEIGHBOURS.slice(0, 4)) {
+        const u = dx > 0 ? 1 : dx < 0 ? 0 : s;
+        const v = dy > 0 ? 1 : dy < 0 ? 0 : s;
+        check(spreadAlpha(style, dx, dy, u, v, u + 3, v + 5) > 0.999, `${set.id}: spread fades at its edge`);
+      }
+      // Cell (0,0) takes (1,0) by its edge; cell (0,1) takes it by its corner; they share y = 1.
+      const a = spreadAlpha(style, 1, 0, s, 1, s, 1);
+      const b = spreadAlpha(style, 1, -1, s, 0, s, 1);
+      check(Math.abs(a - b) < 1e-9, `${set.id}: spreads disagree across a shared edge`);
+      check(Math.abs(spreadAlpha(style, 1, 0, s, 0.5, s, 0.5) - spreadAlpha(style, 1, 0, s, 0.5, s + PERIOD, 0.5 - PERIOD)) < 1e-9, `${set.id}: edge noise doesn't tile`);
+    }
+  }
+}
+{
+  setTileset(manifests.get('zombierural1') ?? {});
+  const map = generateMap('farm', 2);
+  let spreads = 0;
+  for (let x = 0; x < map.cols; x++) {
+    for (let y = 0; y < map.rows; y++) {
+      const list = spreadsAt(map, x, y);
+      spreads += list.length;
+      for (const s of list) check(!isWaterGround(s.id) && !isWaterGround(groundAt(map, x, y)), `farm: water blends at ${x},${y}`);
+    }
+  }
+  check(spreads > 0, 'farm: no ground transitions');
 }
 
 // Resizing keeps the map square and drops what no longer fits.

@@ -2,6 +2,7 @@ import { catalog, charUrl, image, packUrl, pieceById, pieceId, tileUrl, type Pla
 import { boxesOf } from './collision';
 import { ART, HH, HW, TW, worldToScreen, type View } from './iso';
 import { groundAt, objectId } from './mapdata';
+import { PERIOD, spreadAlpha, spreadsAt, wallEdgeSet, type Spread } from './terrain';
 import type { Camera, Dir, LayerId, ObjCat, Piece } from './types';
 import {
   ATTACK_S,
@@ -67,6 +68,74 @@ function drawPiece(ctx: CanvasRenderingContext2D, def: Piece, p: Pt, zoom: numbe
   if (img) ctx.drawImage(img, x, y, w, h);
 }
 
+/** Rows of a ground image that hold the top diamond (its north corner is at the anchor, row 176). */
+const TOP_Y = 175;
+const TOP_H = 66;
+
+const spreadLayers = new Map<string, HTMLCanvasElement>();
+
+/**
+ * A neighbour's tile, cut to the part that runs onto a cell at (x, y). The neighbour's own image
+ * is used at the cell's position: ground art tiles with itself, so it carries straight on over
+ * the shared edge. Built once per tile, side and noise phase.
+ */
+function spreadLayer(s: Spread, x: number, y: number): HTMLCanvasElement | null {
+  const px = ((x % PERIOD) + PERIOD) % PERIOD;
+  const py = ((y % PERIOD) + PERIOD) % PERIOD;
+  const key = `${catalog.tileset}|${s.id}|${s.dx},${s.dy}|${px},${py}`;
+  const hit = spreadLayers.get(key);
+  if (hit) return hit;
+  const def = pieceById(s.id);
+  const img = def ? image(tileUrl(def.file)) : null;
+  if (!def || !img || typeof document === 'undefined') return null;
+  const w = def.size[0];
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = TOP_H;
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  if (!g) return null;
+  g.drawImage(img, 0, TOP_Y, w, TOP_H, 0, 0, w, TOP_H);
+  const data = g.getImageData(0, 0, w, TOP_H);
+  const [ax, ay] = def.anchor;
+  const hw = w / 2;
+  const hh = hw / 2;
+  for (let row = 0; row < TOP_H; row++) {
+    for (let col = 0; col < w; col++) {
+      const i = (row * w + col) * 4 + 3;
+      if (!data.data[i]) continue;
+      const a = (col + 0.5 - ax) / hw;
+      const b = (row + TOP_Y + 0.5 - ay) / hh;
+      const u = (a + b) / 2;
+      const v = (b - a) / 2;
+      if (u < -0.01 || v < -0.01 || u > 1.01 || v > 1.01) {
+        data.data[i] = 0;
+        continue;
+      }
+      const cu = Math.min(1, Math.max(0, u));
+      const cv = Math.min(1, Math.max(0, v));
+      data.data[i] = Math.round(data.data[i] * spreadAlpha(s.style, s.dx, s.dy, cu, cv, px + cu, py + cv));
+    }
+  }
+  g.putImageData(data, 0, 0);
+  spreadLayers.set(key, canvas);
+  return canvas;
+}
+
+/** A ground cell: its own tile, then whatever neighbouring terrain runs onto it. */
+function drawGround(ctx: CanvasRenderingContext2D, map: Game['map'], x: number, y: number, p: Pt, zoom: number, view: View, walls: Set<string>): void {
+  const def = pieceById(groundAt(map, x, y));
+  if (!def) return;
+  const k = ART * zoom;
+  const left = p.x - def.anchor[0] * k;
+  const top = p.y - def.anchor[1] * k;
+  if (cull(left, top, def.size[0] * k, def.size[1] * k, view, 40)) return;
+  drawPiece(ctx, def, p, zoom, null);
+  for (const s of spreadsAt(map, x, y, walls)) {
+    const layer = spreadLayer(s, x, y);
+    if (layer) ctx.drawImage(layer, left, top + TOP_Y * k, layer.width * k, TOP_H * k);
+  }
+}
+
 /** Sort key of a placed piece: the middle of its collision, or of its footprint when it has none. */
 function pieceDepth(cat: ObjCat, id: string, def: Piece, gx: number, gy: number): number {
   const { boxes } = boxesOf(cat, id);
@@ -95,11 +164,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
 
   // Ground slabs back to front, so each one's front lip covers the one behind.
   if (!opts.hidden.has('ground')) {
+    const walls = wallEdgeSet(map);
     for (let sum = 0; sum < map.cols + map.rows; sum++) {
       for (let x = Math.max(0, sum - map.rows + 1); x < Math.min(map.cols, sum + 1); x++) {
         const y = sum - x;
-        const def = pieceById(groundAt(map, x, y));
-        if (def) drawPiece(ctx, def, screen(x, y), zoom, view, 40);
+        drawGround(ctx, map, x, y, screen(x, y), zoom, view, walls);
       }
     }
   }
