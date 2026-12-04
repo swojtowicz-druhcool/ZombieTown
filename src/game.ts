@@ -1,6 +1,7 @@
-import { catalog, charUrl, loadImage, packUrl, pieceId, pieceUrl } from './catalog';
+import { catalog, charUrl, loadImage, packUrl, pieceId, pieceUrl, useTileset } from './catalog';
 import { gridToWorld, groundDist, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
 import { emptyIndex, fits, groundAt, inHazard, indexMap, objectId, type MapIndex } from './mapdata';
+import { FlowField } from './pathfind';
 import { rollOffer, type Perk, type Ranks } from './perks';
 import type { Camera, TownMap } from './types';
 import { loadZoom, saveZoom } from './zoom';
@@ -17,6 +18,9 @@ export interface Zombie extends Actor {
   speed: number;
   radius: number;
   hitR: number;
+  /** Seconds until the zombie next checks for a straight line to its target, and the answer. */
+  losT?: number;
+  los?: boolean;
   color: string;
   skin: string;
   scale: number;
@@ -203,6 +207,12 @@ const U = TW / 128;
 const BULLET_SPEED = 740 * U;
 const BASE_RANGE = 320 * U;
 const BASE_SPEED = 220 * U;
+/** Body sizes zombies path for: walkers and runners, and everything bigger. */
+const NAV_RADII = [0.22, 0.34];
+/** Seconds between path updates toward a moving target; the fields take turns, so each one refreshes half as often. */
+const FLOW_EVERY = 0.08;
+/** Seconds between a zombie's checks for a straight line to its target. */
+const LOS_EVERY = 0.25;
 /** The range ellipse fills this much of the view (its width, or twice its height). */
 const RANGE_FIT = 0.95;
 
@@ -221,6 +231,9 @@ export class Game {
   turrets: Turret[] = [];
   decoy: (Actor & { life: number }) | null = null;
   index: MapIndex = emptyIndex();
+  private flows: FlowField[] = [];
+  private flowT = 0;
+  private flowTurn = 0;
   time = 0;
   kills = 0;
   level = 1;
@@ -305,6 +318,10 @@ export class Game {
 
   rebuild(): void {
     this.index = indexMap(this.map);
+    this.flows = NAV_RADII.map((r) => new FlowField(this.index, this.map.cols, this.map.rows, r));
+    const at = this.decoy ?? this.player;
+    for (const flow of this.flows) flow.update(at.gx, at.gy);
+    this.flowT = 0;
     this.nudge(this.player, 0.22);
     for (const z of this.zombies) this.nudge(z, z.radius);
   }
@@ -597,17 +614,45 @@ export class Game {
     this.move(this.player, step.gx, step.gy, 0.22);
   }
 
+  /** The flow field sized for a zombie: walkers and runners share the small one. */
+  private flowFor(z: Zombie): FlowField | undefined {
+    return this.flows[z.radius <= NAV_RADII[0]! + 0.01 ? 0 : 1];
+  }
+
+  /** Grid-space point a zombie should walk toward: the target if it can see it, else the next step of its path. */
+  private headFor(z: Zombie, target: Actor, dt: number): Actor {
+    const flow = this.flowFor(z);
+    if (!flow) return target;
+    z.losT = (z.losT ?? Math.random() * LOS_EVERY) - dt;
+    if (z.losT <= 0) {
+      z.losT = LOS_EVERY;
+      z.los = flow.clear(z.gx, z.gy, target.gx, target.gy);
+    }
+    if (z.los) return target;
+    return flow.next(z.gx, z.gy) ?? target;
+  }
+
   private updateZombies(dt: number): void {
     const scale = 1 + this.time / 80;
     const target = this.decoy ?? this.player;
     const summons: Zombie[] = [];
+    this.flowT -= dt;
+    if (this.flowT <= 0) {
+      this.flowT = FLOW_EVERY;
+      this.flowTurn = (this.flowTurn + 1) % Math.max(1, this.flows.length);
+      this.flows[this.flowTurn]?.update(target.gx, target.gy);
+    }
     for (const z of this.zombies) {
       if (z.slow) z.slow = Math.max(0, z.slow - dt);
       if (z.kind === 'elite' || z.kind === 'boss') this.ability(z, dt, summons);
-      const dx = target.gx - z.gx;
-      const dy = target.gy - z.gy;
-      let sx = (dx - dy) * HW;
-      let sy = (dx + dy) * HH;
+      // Walk the path, at the strength the straight line had, so crowding pushes the same as before.
+      const goal = this.headFor(z, target, dt);
+      const reach = screenDist(z.gx, z.gy, target.gx, target.gy);
+      const gdx = goal.gx - z.gx;
+      const gdy = goal.gy - z.gy;
+      const gl = Math.hypot((gdx - gdy) * HW, (gdx + gdy) * HH) || 1;
+      let sx = (((gdx - gdy) * HW) / gl) * reach;
+      let sy = (((gdx + gdy) * HH) / gl) * reach;
       if (sx || sy) z.face = Math.atan2(sy, sx);
       if (z.swing) z.swing = Math.max(0, z.swing - dt);
       for (const o of this.zombies) {
@@ -1202,6 +1247,8 @@ function splashFor(z: Zombie): string | undefined {
 }
 
 export async function preloadUsed(map: TownMap): Promise<void> {
+  // The map's own tileset becomes the catalog's, before anything reads its pieces.
+  await useTileset(map.tileset);
   rollRoster();
   const urls = new Set<string>();
   for (let y = 0; y < map.rows; y++) {

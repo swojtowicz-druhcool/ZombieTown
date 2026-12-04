@@ -1,4 +1,5 @@
-import { generateMap, type MapKind } from './generate';
+import { useTileset } from './catalog';
+import { generateMap, tilesetOf, type MapKind } from './generate';
 import { isTownMap, normalizeMap } from './mapdata';
 import type { TownMap } from './types';
 
@@ -51,6 +52,7 @@ export async function fetchLevel(id: string): Promise<TownMap> {
 }
 
 export async function createLevel(id: string, kind: MapKind = 'town'): Promise<void> {
+  await useTileset(tilesetOf(kind));
   const map = generateMap(kind, Math.floor(Math.random() * 1_000_000_000));
   const res = await fetch(`/__map?id=${encodeURIComponent(id)}`, {
     method: 'POST',

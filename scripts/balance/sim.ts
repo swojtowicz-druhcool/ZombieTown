@@ -3,7 +3,7 @@
 //   node dist/balance-sim.mjs --runs 20 --skill average --build balanced --seed 1 > runs.jsonl
 // Each line of output is one run's stats as JSON.
 import { readFileSync } from 'node:fs';
-import { setManifests, TILESET, ZOMBIE_PACK } from '../../src/catalog.ts';
+import { DEFAULT_TILESET, setManifests, ZOMBIE_PACK } from '../../src/catalog.ts';
 import { cleanTable, collision } from '../../src/collision.ts';
 import { Game, input, STAGES, STAGE_LEN, type Zombie } from '../../src/game.ts';
 import { HH, HW, screenDeltaToGrid, screenDist } from '../../src/iso.ts';
@@ -53,7 +53,7 @@ const DEBUG_FROM = Number(args.get('debug') ?? 0);
 // ---------- assets ----------
 const root = process.cwd() + '/';
 const json = (p: string) => JSON.parse(readFileSync(root + p, 'utf8'));
-setManifests(json(`assets/tilesets/${TILESET}/tileset.json`), json(`assets/characters/${ZOMBIE_PACK}/zombies.json`));
+setManifests(json(`assets/tilesets/${DEFAULT_TILESET}/tileset.json`), json(`assets/characters/${ZOMBIE_PACK}/zombies.json`));
 collision.table = cleanTable(json('assets/collision.json'));
 const map: TownMap = normalizeMap(json(`maps/${MAP}.json`));
 

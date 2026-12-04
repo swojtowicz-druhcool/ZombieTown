@@ -15,8 +15,9 @@ export interface CollisionBox {
 export type CollisionCat = ObjCat;
 
 /**
- * Hand-drawn boxes, keyed by `cat/pieceId` like "walls/Wall A1_N". A missing key means
- * the piece uses the default worked out from its sprite. An empty list means no collision.
+ * Hand-drawn boxes, keyed by `tileset/cat/pieceId` like "zombiecity1/walls/Wall A1_N", since
+ * tilesets share piece names. A missing key means the piece uses the default worked out from
+ * its sprite. An empty list means no collision.
  */
 export type CollisionTable = Record<string, CollisionBox[]>;
 
@@ -25,7 +26,7 @@ export const COLLISION_CATS: CollisionCat[] = ['walls', 'props', 'vehicles', 'fl
 export const collision: { table: CollisionTable } = { table: {} };
 
 export function collisionKey(cat: CollisionCat, id: string): string {
-  return `${cat}/${id}`;
+  return `${catalog.tileset}/${cat}/${id}`;
 }
 
 export function footprintBox(fp: [number, number]): CollisionBox {

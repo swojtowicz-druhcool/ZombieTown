@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const TILESETS = ['zombiecity1'];
+const TILESETS = ['zombiecity1', 'zombierural1'];
 const PACKS = ['zombiepack1'];
 const PLAYERS = ['player'];
 
@@ -118,6 +118,46 @@ const FAMILY_SHAPE = {
   Car: 'solid',
   Tree: 'trunk',
 };
+
+/**
+ * Per-tileset changes to the tables above, keyed by family ("Roof") or family and letter ("Ground F").
+ * Rural roofs are raised beams and panels, not solid blocks; its rails sit on top of the ground.
+ */
+const TILESET_RULES = {
+  zombierural1: {
+    cat: {
+      Roof: 'details',
+      'Ground F': 'decals',
+      Cliff: 'walls',
+      Boat: 'vehicles',
+      Bridge: 'props',
+      Silo: 'props',
+      WaterTower: 'props',
+      Windmill: 'props',
+    },
+    shape: {
+      Roof: 'none',
+      'Ground F': 'none',
+      Cliff: 'full',
+      Boat: 'solid',
+      Bridge: 'none',
+      Silo: 'solid',
+      WaterTower: 'solid',
+      Windmill: 'solid',
+    },
+  },
+};
+
+/** PNG paths under a folder, subfolders included, relative to it with forward slashes. */
+function listPngs(dir, sub = '') {
+  const out = [];
+  for (const entry of fs.readdirSync(path.join(dir, sub), { withFileTypes: true })) {
+    const rel = sub ? `${sub}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...listPngs(dir, rel));
+    else if (entry.name.endsWith('.png')) out.push(rel);
+  }
+  return out;
+}
 
 const round = (v) => Math.round(v * 1000) / 1000;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -258,20 +298,84 @@ function edgesOf(boxes) {
   return ['n', 'e', 's', 'w'].filter((e) => out.has(e)).join('');
 }
 
+/** Edges in clockwise order, and facings in the order a piece turns through them. */
+const CW_EDGES = ['e', 's', 'w', 'n'];
+const FACINGS_CW = ['N', 'E', 'S', 'W'];
+
+/** A box in a 1x1 cell turned one step clockwise: the e edge goes to s, s to w, and so on. */
+function turnBox(b, steps) {
+  let out = b;
+  for (let i = 0; i < steps; i++) out = { x0: round(1 - out.y1), y0: out.x0, x1: round(1 - out.y0), y1: out.x1 };
+  return out;
+}
+
+/** The clockwise-first edge of an adjacent pair ("es" -> e, "nw" -> w), or null if it isn't one. */
+function cornerStart(edges) {
+  if (edges.length !== 2) return null;
+  for (let i = 0; i < 4; i++) {
+    const a = CW_EDGES[i];
+    const b = CW_EDGES[(i + 1) % 4];
+    if (edges.includes(a) && edges.includes(b)) return i;
+  }
+  return null;
+}
+
+/**
+ * The four facings of a wall are one drawing turned, so they must stand on edges that turn with them.
+ * Door frames and broken boards confuse the outline of some facings: vote across all four for a
+ * straight wall or a corner and the turn that fits most, then give every facing that edge, copying
+ * collision from a facing that agreed.
+ */
+function settleWallFacings(pieces, base) {
+  const facings = FACINGS_CW.map((d) => pieces[`${base}_${d}`]);
+  if (facings.some((p) => !p || p.footprint[0] !== 1)) return;
+  const straight = [0, 0, 0, 0];
+  const corner = [0, 0, 0, 0];
+  facings.forEach((p, di) => {
+    if (p.edges.length === 1) straight[(CW_EDGES.indexOf(p.edges) - di + 4) % 4]++;
+    const start = cornerStart(p.edges);
+    if (start !== null) corner[(start - di + 4) % 4]++;
+  });
+  const bestS = Math.max(...straight);
+  const bestC = Math.max(...corner);
+  let kind = null;
+  if (bestC >= 2 && bestC > bestS) kind = 'corner';
+  else if (bestS >= 2) kind = 'straight';
+  if (!kind) return;
+  const votes = kind === 'corner' ? corner : straight;
+  const offset = votes.indexOf(kind === 'corner' ? bestC : bestS);
+  const want = (di) => {
+    const i = (di + offset) % 4;
+    const set = kind === 'corner' ? [CW_EDGES[i], CW_EDGES[(i + 1) % 4]] : [CW_EDGES[i]];
+    return ['n', 'e', 's', 'w'].filter((e) => set.includes(e)).join('');
+  };
+  const good = facings.findIndex((p, di) => p.edges === want(di));
+  if (good < 0) return;
+  facings.forEach((p, di) => {
+    const edges = want(di);
+    if (p.edges === edges) return;
+    p.edges = edges;
+    p.boxes = facings[good].boxes.map((b) => turnBox(b, (di - good + 4) % 4));
+  });
+}
+
 const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
 function buildTileset(name) {
   const dir = path.join('assets', 'tilesets', name);
-  const files = fs.readdirSync(dir).filter((f) => /_[NESW]\.png$/.test(f)).sort(natural);
+  const rules = TILESET_RULES[name] ?? { cat: {}, shape: {} };
+  // Files without a facing, like Silo_Shadow.png, aren't pieces.
+  const files = listPngs(dir).filter((f) => /_[NESW]\.png$/.test(f)).sort(natural);
   const pieces = {};
   const bases = {};
   const unknown = new Set();
   for (const file of files) {
-    const id = file.replace(/\.png$/, '');
+    const id = path.basename(file).replace(/\.png$/, '');
     const base = id.replace(/_[NESW]$/, '');
     const facing = id.slice(-1);
     const family = base.replace(/\s*[A-Z]?\d+$/, '');
-    const cat = FAMILY_CAT[family];
+    const group = base.replace(/\d+$/, '').trim();
+    const cat = rules.cat[group] ?? rules.cat[family] ?? FAMILY_CAT[family];
     if (!cat) {
       unknown.add(family);
       continue;
@@ -281,7 +385,7 @@ function buildTileset(name) {
     const fp = [k, k];
     // The canvas grows with the footprint; its ground diamond keeps the same place at the bottom.
     const anchor = [png.width / 2, png.height - (256 - CELL_ANCHOR[1]) * k];
-    const shape = FAMILY_SHAPE[family] ?? 'full';
+    const shape = rules.shape[group] ?? rules.shape[family] ?? FAMILY_SHAPE[family] ?? 'full';
     let boxes;
     if (shape === 'none') boxes = [];
     else if (shape === 'full') boxes = [{ x0: 0, y0: 0, x1: fp[0], y1: fp[1] }];
@@ -297,6 +401,7 @@ function buildTileset(name) {
     (bases[cat] ??= []).includes(base) || bases[cat].push(base);
   }
   if (unknown.size) console.warn(`${name}: no category for ${[...unknown].join(', ')}; add them to FAMILY_CAT`);
+  for (const base of bases.walls ?? []) settleWallFacings(pieces, base);
   for (const list of Object.values(bases)) list.sort(natural);
   const out = { name, tile: [TILE_W, TILE_H], cellAnchor: CELL_ANCHOR, bases, pieces };
   fs.writeFileSync(path.join(dir, 'tileset.json'), JSON.stringify(out, null, 1));

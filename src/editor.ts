@@ -1,4 +1,4 @@
-import { catalog, DEFAULT_GROUND, piece, pieceId, pieceUrl, splitId } from './catalog';
+import { catalog, defaultGround, piece, pieceId, pieceUrl, splitId } from './catalog';
 import { mountCollisionEditor } from './collisionEditor';
 import type { Game } from './game';
 import { input } from './game';
@@ -284,7 +284,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     if (cx < 0 || cy < 0 || cx >= map.cols || cy >= map.rows) return;
     const name = current();
     if (layer === 'ground') {
-      setGround(map, cx, cy, erasing || !name ? DEFAULT_GROUND : pieceId(name, dir));
+      setGround(map, cx, cy, erasing || !name ? defaultGround(map.tileset) : pieceId(name, dir));
       return;
     }
     if (layer === 'decals') {
@@ -694,6 +694,8 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     game.editing = open;
     root.hidden = !open;
     editorDraw.active = open;
+    // The level may have changed tileset since the palette was drawn.
+    if (open) renderPalette();
     syncViewToggles();
     if (!open) {
       editorDraw.hover = null;
