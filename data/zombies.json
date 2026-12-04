@@ -1,0 +1,98 @@
+{
+  "_note": "Health and bite are at the start of a run; both grow with time (scaling). Speed and sizes are in screen pixels at zoom 1. trickle: from `after` seconds, `share` of the steady spawns are this kind.",
+  "scaling": {
+    "hpBase": 0.75,
+    "hpDoubleSecs": 90,
+    "lateStart": 240,
+    "lateHpPerSec": 0.00833,
+    "lateBitePerSec": 0.00556,
+    "bossHp": 1.2
+  },
+  "kinds": [
+    {
+      "id": "walker",
+      "name": "Walker",
+      "hp": 3,
+      "speed": 78,
+      "bite": 8,
+      "radius": 0.22,
+      "hitR": 18,
+      "scale": 1,
+      "xp": 1,
+      "bounty": 1,
+      "color": "#6d8f5e",
+      "skin": "#c5c09a",
+      "looks": "^Zombie(Male|Female|Cop|Soldier|General)\\d+$"
+    },
+    {
+      "id": "runner",
+      "name": "Runner",
+      "hp": 2,
+      "speed": 145,
+      "bite": 8,
+      "radius": 0.18,
+      "hitR": 16,
+      "scale": 0.85,
+      "xp": 1,
+      "bounty": 1,
+      "color": "#b7c46a",
+      "skin": "#d7d39a",
+      "looks": "^ZombieRadioactive\\d+$",
+      "trickle": {
+        "after": 25,
+        "share": 0.3
+      }
+    },
+    {
+      "id": "brute",
+      "name": "Brute",
+      "hp": 12,
+      "speed": 58,
+      "bite": 14,
+      "radius": 0.32,
+      "hitR": 26,
+      "scale": 1.35,
+      "xp": 3,
+      "bounty": 4,
+      "color": "#3f5c45",
+      "skin": "#8d9a78",
+      "looks": "^ZombieHulk\\d+$",
+      "trickle": {
+        "after": 50,
+        "share": 0.18
+      }
+    },
+    {
+      "id": "elite",
+      "name": "Elite",
+      "hp": 70,
+      "speed": 92,
+      "bite": 22,
+      "radius": 0.32,
+      "hitR": 30,
+      "scale": 1.7,
+      "xp": 15,
+      "bounty": 20,
+      "color": "#5b3570",
+      "skin": "#c9a7d6",
+      "looks": "^ZombieMonster\\d+$",
+      "abilityCd": 3
+    },
+    {
+      "id": "boss",
+      "name": "The Abomination",
+      "hp": 420,
+      "speed": 75,
+      "bite": 35,
+      "radius": 0.45,
+      "hitR": 46,
+      "scale": 2.6,
+      "xp": 60,
+      "bounty": 75,
+      "color": "#6e231d",
+      "skin": "#d79a8a",
+      "looks": "^ZombieHulk\\d+$",
+      "abilityCd": 4
+    }
+  ]
+}

@@ -2,7 +2,8 @@
 //   npm test
 import fs from 'node:fs';
 import path from 'node:path';
-import { buyGun, buyUpgrade, equipGun, GUNS, gunStats, MAX_UPGRADE, upgradeCost, type Armory } from '../src/armory.ts';
+import { buyGun, buyUpgrade, equipGun, guns, gunStats, maxUpgrade, upgradeCost, type Armory } from '../src/armory.ts';
+import { checkDefs, DEF_NAMES, defs, perkText } from '../src/defs.ts';
 import { catalog, isMixedGround, MIXED_GROUND, pieceId, PLAYER, setManifests, setTileset, TILESETS, ZOMBIE_PACK } from '../src/catalog.ts';
 import { DENSITIES, generateMap, MAP_KINDS } from '../src/generate.ts';
 import { fits, groundAt, indexMap, inWater, isTownMap, isWaterGround, normalizeMap, objectId, placementOk, resizeMap, setGround } from '../src/mapdata.ts';
@@ -280,7 +281,14 @@ for (const [tileset, table] of Object.entries(MIXED_GROUND)) {
 // ---------- Armory ----------
 
 {
-  check(GUNS.length === 3 && GUNS.filter((g) => g.price === 0).length === 1, 'armory: three guns, one free');
+  for (const name of DEF_NAMES) {
+    const problems = checkDefs(name, defs[name]);
+    check(!problems.length, `data/${name}.json: ${problems.join('; ')}`);
+  }
+  for (const perk of defs.perks.perks) check(!/\{\w+%?\}/.test(perkText(perk)), `perk ${perk.id}: desc names a value it doesn't have`);
+  const GUNS = guns();
+  const MAX_UPGRADE = maxUpgrade();
+  check(GUNS.filter((g) => g.price === 0).length >= 1, 'armory: no free gun');
   for (const gun of GUNS) {
     const s0 = gunStats(gun.id);
     const s5 = gunStats(gun.id, { damage: MAX_UPGRADE, rate: MAX_UPGRADE, special: MAX_UPGRADE });

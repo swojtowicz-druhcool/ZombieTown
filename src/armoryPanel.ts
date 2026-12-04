@@ -1,5 +1,5 @@
 // The armory panel on the levels screen: pick a gun, buy one, and spend cash on upgrades.
-import { armory, buyGun, buyUpgrade, equipGun, GUN, GUNS, gunStats, levelOf, MAX_UPGRADE, upgradeCost, upgradesOf, type GunId } from './armory';
+import { armory, buyGun, buyUpgrade, equipGun, gunDef, guns, gunStats, levelOf, maxUpgrade, upgradeCost, upgradesOf, type GunId } from './armory';
 import { perkIcons } from './icons';
 
 const fmt = (n: number) => Math.floor(n).toLocaleString('en-US');
@@ -28,9 +28,9 @@ export function mountArmory(host: HTMLElement): { render: () => void } {
     cash.title = 'Cash: earned from kills, kept between runs';
     head.append(cash);
 
-    const guns = document.createElement('div');
-    guns.className = 'guns';
-    for (const gun of GUNS) {
+    const gunRow = document.createElement('div');
+    gunRow.className = 'guns';
+    for (const gun of guns()) {
       const owned = armory.owned.includes(gun.id);
       const card = document.createElement('button');
       card.type = 'button';
@@ -38,6 +38,13 @@ export function mountArmory(host: HTMLElement): { render: () => void } {
       card.classList.toggle('viewing', gun.id === viewing);
       card.classList.toggle('equipped', gun.id === armory.equipped);
       card.classList.toggle('locked', !owned);
+      if (gun.icon) {
+        const img = document.createElement('img');
+        img.className = 'gun-icon';
+        img.src = gun.icon;
+        img.alt = '';
+        card.append(img);
+      }
       const name = document.createElement('b');
       name.textContent = gun.name;
       const tag = document.createElement('small');
@@ -47,10 +54,11 @@ export function mountArmory(host: HTMLElement): { render: () => void } {
         viewing = gun.id;
         render();
       });
-      guns.append(card);
+      gunRow.append(card);
     }
 
-    const gun = GUN[viewing];
+    if (!guns().some((g) => g.id === viewing)) viewing = armory.equipped;
+    const gun = gunDef(viewing);
     const owned = armory.owned.includes(gun.id);
     const detail = document.createElement('div');
     detail.className = 'gun-detail';
@@ -101,7 +109,7 @@ export function mountArmory(host: HTMLElement): { render: () => void } {
       (text.querySelector('small') as HTMLElement).textContent = up.desc;
       const pips = document.createElement('span');
       pips.className = 'pips';
-      for (let i = 0; i < MAX_UPGRADE; i++) {
+      for (let i = 0; i < maxUpgrade(); i++) {
         const pip = document.createElement('i');
         if (i < level) pip.className = 'on';
         pips.append(pip);
@@ -109,7 +117,7 @@ export function mountArmory(host: HTMLElement): { render: () => void } {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn buy';
-      const maxed = level >= MAX_UPGRADE;
+      const maxed = level >= maxUpgrade();
       btn.disabled = !owned || maxed || armory.cash < cost;
       btn.innerHTML = maxed ? 'Max' : `${perkIcons.coin ?? ''}<span>${fmt(cost)}</span>`;
       btn.addEventListener('click', () => {
@@ -119,7 +127,7 @@ export function mountArmory(host: HTMLElement): { render: () => void } {
       ups.append(row);
     }
 
-    host.append(head, guns, detail, ups);
+    host.append(head, gunRow, detail, ups);
   };
 
   render();

@@ -1,0 +1,689 @@
+{
+  "_note": "max 0 means no cap. In desc, {key} shows a value and {key%} shows it as a percent.",
+  "offer": {
+    "choices": 3
+  },
+  "branches": [
+    {
+      "id": "fire",
+      "name": "Firepower",
+      "color": "#f0563f"
+    },
+    {
+      "id": "gun",
+      "name": "Gunsmith",
+      "color": "#ff9a3c"
+    },
+    {
+      "id": "surv",
+      "name": "Survival",
+      "color": "#4cc9ad"
+    },
+    {
+      "id": "move",
+      "name": "Mobility",
+      "color": "#62b4f2"
+    },
+    {
+      "id": "scav",
+      "name": "Scavenging",
+      "color": "#ecd34f"
+    },
+    {
+      "id": "tech",
+      "name": "Gadgets",
+      "color": "#b394ff"
+    }
+  ],
+  "perks": [
+    {
+      "id": "damage",
+      "name": "Hollow points",
+      "branch": "fire",
+      "tier": 1,
+      "icon": "bullet",
+      "max": 5,
+      "desc": "Bullets hit harder: +{add} \u00d7 the gun's base damage per rank",
+      "values": {
+        "add": 1
+      }
+    },
+    {
+      "id": "crit",
+      "name": "Crit rounds",
+      "branch": "fire",
+      "tier": 2,
+      "icon": "crit",
+      "max": 3,
+      "desc": "+{chance%} chance for double damage",
+      "values": {
+        "chance": 0.1
+      },
+      "req": [
+        [
+          "damage",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "pierce",
+      "name": "Piercing",
+      "branch": "fire",
+      "tier": 2,
+      "icon": "pierce",
+      "max": 2,
+      "desc": "Bullets pass through {per} more zombie",
+      "values": {
+        "per": 1
+      },
+      "req": [
+        [
+          "damage",
+          2
+        ]
+      ]
+    },
+    {
+      "id": "explode",
+      "name": "Explosive rounds",
+      "branch": "fire",
+      "tier": 3,
+      "icon": "burst",
+      "max": 2,
+      "desc": "Hits burst for {share%} of their damage nearby; rank 2 is wider",
+      "values": {
+        "share": 0.33,
+        "radius": 55,
+        "radius2": 80
+      },
+      "req": [
+        [
+          "crit",
+          1
+        ],
+        [
+          "pierce",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "exec",
+      "name": "Executioner",
+      "branch": "fire",
+      "tier": 4,
+      "icon": "skull",
+      "max": 1,
+      "desc": "Hits kill zombies under {below%} health; executed zombies drop double xp",
+      "values": {
+        "below": 0.15
+      },
+      "req": [
+        [
+          "explode",
+          2
+        ]
+      ],
+      "capstone": true
+    },
+    {
+      "id": "rate",
+      "name": "Trigger job",
+      "branch": "gun",
+      "tier": 1,
+      "icon": "trigger",
+      "max": 5,
+      "desc": "Shoot {faster%} more often",
+      "values": {
+        "faster": 0.16
+      }
+    },
+    {
+      "id": "range",
+      "name": "Long barrel",
+      "branch": "gun",
+      "tier": 1,
+      "icon": "scope",
+      "max": 3,
+      "desc": "+{more%} range, and bullets fly that far",
+      "values": {
+        "more": 0.25
+      }
+    },
+    {
+      "id": "spread",
+      "name": "Fan fire",
+      "branch": "gun",
+      "tier": 2,
+      "icon": "fan",
+      "max": 5,
+      "desc": "+{add} bullet per shot",
+      "values": {
+        "add": 1
+      },
+      "req": [
+        [
+          "rate",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "stop",
+      "name": "Stopping power",
+      "branch": "gun",
+      "tier": 2,
+      "icon": "push",
+      "max": 2,
+      "desc": "Hits knock zombies back",
+      "values": {
+        "push": 14
+      },
+      "req": [
+        [
+          "range",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "rico",
+      "name": "Ricochet",
+      "branch": "gun",
+      "tier": 3,
+      "icon": "bounce",
+      "max": 2,
+      "desc": "Bullets bounce to {per} more zombie",
+      "values": {
+        "per": 1,
+        "reach": 260
+      },
+      "req": [
+        [
+          "spread",
+          2
+        ],
+        [
+          "stop",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "storm",
+      "name": "Bullet storm",
+      "branch": "gun",
+      "tier": 4,
+      "icon": "ring",
+      "max": 1,
+      "desc": "Every {every}s, fire a ring of {bullets} bullets",
+      "values": {
+        "every": 8,
+        "bullets": 16
+      },
+      "req": [
+        [
+          "rico",
+          1
+        ],
+        [
+          "rate",
+          3
+        ]
+      ],
+      "capstone": true
+    },
+    {
+      "id": "hp",
+      "name": "Field dressing",
+      "branch": "surv",
+      "tier": 1,
+      "icon": "medkit",
+      "max": 5,
+      "desc": "+{max} max health and heal {heal}",
+      "values": {
+        "max": 30,
+        "heal": 30
+      }
+    },
+    {
+      "id": "vital",
+      "name": "Adrenaline",
+      "branch": "surv",
+      "tier": 1,
+      "icon": "syringe",
+      "max": 0,
+      "desc": "Heal {heal} health",
+      "values": {
+        "heal": 35
+      }
+    },
+    {
+      "id": "regen",
+      "name": "Regeneration",
+      "branch": "surv",
+      "tier": 2,
+      "icon": "regen",
+      "max": 3,
+      "desc": "Heal {perSec} health per second",
+      "values": {
+        "perSec": 2
+      },
+      "req": [
+        [
+          "hp",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "skin",
+      "name": "Thick skin",
+      "branch": "surv",
+      "tier": 2,
+      "icon": "shield",
+      "max": 3,
+      "desc": "Take {less%} less damage from zombies",
+      "values": {
+        "less": 0.15
+      },
+      "req": [
+        [
+          "hp",
+          2
+        ]
+      ]
+    },
+    {
+      "id": "leech",
+      "name": "Lifesteal",
+      "branch": "surv",
+      "tier": 3,
+      "icon": "drop",
+      "max": 2,
+      "desc": "Heal {heal} health per kill",
+      "values": {
+        "heal": 2
+      },
+      "req": [
+        [
+          "regen",
+          2
+        ]
+      ]
+    },
+    {
+      "id": "hazmat",
+      "name": "Hazmat",
+      "branch": "surv",
+      "tier": 3,
+      "icon": "hazard",
+      "max": 1,
+      "desc": "Hazards no longer hurt you",
+      "values": {},
+      "req": [
+        [
+          "skin",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "wind",
+      "name": "Second wind",
+      "branch": "surv",
+      "tier": 4,
+      "icon": "wind",
+      "max": 1,
+      "desc": "Once per run, a killing blow leaves you at {hp%} health and throws zombies back",
+      "values": {
+        "hp": 0.5,
+        "radius": 240
+      },
+      "req": [
+        [
+          "leech",
+          1
+        ],
+        [
+          "hazmat",
+          1
+        ]
+      ],
+      "capstone": true
+    },
+    {
+      "id": "speed",
+      "name": "Boots",
+      "branch": "move",
+      "tier": 1,
+      "icon": "boot",
+      "max": 4,
+      "desc": "Move {more%} faster",
+      "values": {
+        "more": 0.12
+      }
+    },
+    {
+      "id": "dodge",
+      "name": "Sidestep",
+      "branch": "move",
+      "tier": 2,
+      "icon": "dodge",
+      "max": 3,
+      "desc": "Take {less%} less damage while moving",
+      "values": {
+        "less": 0.1
+      },
+      "req": [
+        [
+          "speed",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "dash",
+      "name": "Dash",
+      "branch": "move",
+      "tier": 2,
+      "icon": "dash",
+      "max": 2,
+      "desc": "Shift to dash through danger; {cd}s cooldown, {cd2}s at rank 2",
+      "values": {
+        "cd": 4,
+        "cd2": 3
+      },
+      "req": [
+        [
+          "speed",
+          2
+        ]
+      ]
+    },
+    {
+      "id": "hitrun",
+      "name": "Hit and run",
+      "branch": "move",
+      "tier": 3,
+      "icon": "bolt",
+      "max": 2,
+      "desc": "Each kill gives +{boost%} speed for {time}s ({time2}s at rank 2)",
+      "values": {
+        "boost": 0.2,
+        "time": 1.5,
+        "time2": 2.5
+      },
+      "req": [
+        [
+          "dodge",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "charge",
+      "name": "Shoulder charge",
+      "branch": "move",
+      "tier": 3,
+      "icon": "charge",
+      "max": 1,
+      "desc": "Dashing through zombies deals {damage} damage and knocks them back",
+      "values": {
+        "damage": 3,
+        "push": 50
+      },
+      "req": [
+        [
+          "dash",
+          1
+        ],
+        [
+          "skin",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "ghost",
+      "name": "Decoy",
+      "branch": "move",
+      "tier": 4,
+      "icon": "ghost",
+      "max": 1,
+      "desc": "Each dash leaves a decoy zombies chase for {time}s",
+      "values": {
+        "time": 2
+      },
+      "req": [
+        [
+          "hitrun",
+          1
+        ],
+        [
+          "charge",
+          1
+        ]
+      ],
+      "capstone": true
+    },
+    {
+      "id": "magnet",
+      "name": "Greedy",
+      "branch": "scav",
+      "tier": 1,
+      "icon": "magnet",
+      "max": 3,
+      "desc": "Pull xp from farther away",
+      "values": {
+        "reach": 50,
+        "grab": 8
+      }
+    },
+    {
+      "id": "xp",
+      "name": "Scholar",
+      "branch": "scav",
+      "tier": 2,
+      "icon": "gem",
+      "max": 3,
+      "desc": "+{more%} xp from gems",
+      "values": {
+        "more": 0.15
+      },
+      "req": [
+        [
+          "magnet",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "lucky",
+      "name": "Lucky",
+      "branch": "scav",
+      "tier": 2,
+      "icon": "clover",
+      "max": 2,
+      "desc": "Medkits drop more often (+{more%} a kill)",
+      "values": {
+        "more": 0.04
+      },
+      "req": [
+        [
+          "magnet",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "options",
+      "name": "Wide options",
+      "branch": "scav",
+      "tier": 3,
+      "icon": "cards",
+      "max": 1,
+      "desc": "Level-ups offer {choices} perks instead of 3",
+      "values": {
+        "choices": 4
+      },
+      "req": [
+        [
+          "xp",
+          2
+        ]
+      ]
+    },
+    {
+      "id": "medic",
+      "name": "Field medic",
+      "branch": "scav",
+      "tier": 3,
+      "icon": "cross",
+      "max": 1,
+      "desc": "Medkits heal {heal} and give +{boost%} speed for {time}s",
+      "values": {
+        "heal": 40,
+        "boost": 0.3,
+        "time": 3
+      },
+      "req": [
+        [
+          "lucky",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "jackpot",
+      "name": "Jackpot",
+      "branch": "scav",
+      "tier": 4,
+      "icon": "coin",
+      "max": 1,
+      "desc": "{chance%} of kills drop a gold gem worth {value} xp",
+      "values": {
+        "chance": 0.05,
+        "value": 10
+      },
+      "req": [
+        [
+          "options",
+          1
+        ],
+        [
+          "medic",
+          1
+        ]
+      ],
+      "capstone": true
+    },
+    {
+      "id": "orbit",
+      "name": "Buzzsaw",
+      "branch": "tech",
+      "tier": 1,
+      "icon": "saw",
+      "max": 3,
+      "desc": "A blade circles you; +1 blade per rank",
+      "values": {
+        "damage": 2.5,
+        "spin": 3.2,
+        "radius": 62
+      },
+      "level": 5
+    },
+    {
+      "id": "frost",
+      "name": "Frost rounds",
+      "branch": "tech",
+      "tier": 1,
+      "icon": "snow",
+      "max": 2,
+      "desc": "Hits slow zombies by {slow%}; {slow2%} at rank 2",
+      "values": {
+        "slow": 0.3,
+        "slow2": 0.5,
+        "time": 1.5
+      },
+      "req": [
+        [
+          "damage",
+          1
+        ]
+      ],
+      "level": 5
+    },
+    {
+      "id": "sentry",
+      "name": "Sentry",
+      "branch": "tech",
+      "tier": 2,
+      "icon": "turret",
+      "max": 2,
+      "desc": "Every {every}s, drop a turret that shoots for {life}s ({life2}s at rank 2)",
+      "values": {
+        "every": 20,
+        "life": 8,
+        "life2": 12,
+        "fire": 0.5
+      },
+      "req": [
+        [
+          "orbit",
+          1
+        ]
+      ],
+      "level": 8
+    },
+    {
+      "id": "shatter",
+      "name": "Shatter",
+      "branch": "tech",
+      "tier": 2,
+      "icon": "shard",
+      "max": 1,
+      "desc": "Crits on slowed zombies burst into {shards} ice shards",
+      "values": {
+        "shards": 6
+      },
+      "req": [
+        [
+          "frost",
+          2
+        ],
+        [
+          "crit",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "nova",
+      "name": "Cryo nova",
+      "branch": "tech",
+      "tier": 3,
+      "icon": "nova",
+      "max": 1,
+      "desc": "Every {every}s, a frost pulse slows every zombie near you by {slow%}",
+      "values": {
+        "every": 12,
+        "radius": 600,
+        "slow": 0.5,
+        "time": 2
+      },
+      "req": [
+        [
+          "sentry",
+          1
+        ],
+        [
+          "shatter",
+          1
+        ]
+      ],
+      "capstone": true
+    }
+  ]
+}
