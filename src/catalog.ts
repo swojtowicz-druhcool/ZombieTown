@@ -23,6 +23,39 @@ export function defaultGround(tileset: string = catalog.tileset): string {
   return TILESETS.find((t) => t.id === tileset)?.ground ?? TILESETS[0].ground;
 }
 
+/**
+ * Ground tiles that already mix two terrains (grass patches on dirt, asphalt worn through to
+ * dirt), per tileset, and the full tile each one stands for: the one that covers most of it.
+ * Edges between terrains are drawn when the ground is (src/terrain.ts), and that only looks
+ * right over full tiles, so these stay out of the editor and the generator, and maps that use
+ * them load with the full tile instead.
+ */
+export const MIXED_GROUND: Record<string, Record<string, string>> = {
+  zombierural1: mixed({
+    'Ground G1': ['G2', 'G7'],
+    'Ground B1': ['B5', 'B6', 'B8', 'B9', 'B10', 'B12', 'B13'],
+    'Ground E1': ['E2', 'E4', 'E7'],
+    'Ground E8': ['G3', 'G4', 'G5', 'G6', 'G8', 'G9', 'G10', 'B2', 'B3', 'B4', 'B7', 'B11', 'E3', 'E5', 'E6', 'E9', 'E10'],
+  }),
+};
+
+function mixed(byFull: Record<string, string[]>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [full, list] of Object.entries(byFull)) for (const s of list) out[`Ground ${s}`] = full;
+  return out;
+}
+
+/** True for a ground base name that mixes two terrains in its tileset. */
+export function isMixedGround(base: string, tileset: string = catalog.tileset): boolean {
+  return !!MIXED_GROUND[tileset]?.[base];
+}
+
+/** A ground piece id with a mixed tile swapped for its full one, same facing. */
+export function fullGround(id: string, tileset: string): string {
+  const full = MIXED_GROUND[tileset]?.[id.slice(0, -2)];
+  return full ? `${full}${id.slice(-2)}` : id;
+}
+
 /** One zombie look: its animation sheets (8 facing rows of `frames` square cells). */
 export interface ZombieLook {
   cell: number;

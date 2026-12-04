@@ -2,9 +2,9 @@
 //   npm test
 import fs from 'node:fs';
 import path from 'node:path';
-import { catalog, pieceId, PLAYER, setManifests, setTileset, TILESETS, ZOMBIE_PACK } from '../src/catalog.ts';
+import { catalog, isMixedGround, MIXED_GROUND, pieceId, PLAYER, setManifests, setTileset, TILESETS, ZOMBIE_PACK } from '../src/catalog.ts';
 import { DENSITIES, generateMap, MAP_KINDS } from '../src/generate.ts';
-import { fits, groundAt, indexMap, inWater, isTownMap, isWaterGround, objectId, placementOk, resizeMap } from '../src/mapdata.ts';
+import { fits, groundAt, indexMap, inWater, isTownMap, isWaterGround, normalizeMap, objectId, placementOk, resizeMap, setGround } from '../src/mapdata.ts';
 import { FlowField } from '../src/pathfind.ts';
 import { NEIGHBOURS, PERIOD, spreadAlpha, spreadsAt, terrainOf, terrainOfBase } from '../src/terrain.ts';
 import type { TownMap } from '../src/types.ts';
@@ -106,6 +106,7 @@ function checkMap(label: string, map: TownMap): void {
     for (let x = 0; x < map.cols; x++) {
       const id = groundAt(map, x, y);
       check(catalog.pieces[id]?.cat === 'ground', `${label}: ground ${id} at ${x},${y}`);
+      check(!isMixedGround(id.slice(0, -2), map.tileset), `${label}: mixed ground ${id} at ${x},${y}`);
     }
   }
   for (const d of map.decals) check(!!catalog.pieces[pieceId(d.name, d.dir)], `${label}: decal ${d.name}_${d.dir}`);
@@ -255,6 +256,24 @@ for (const set of TILESETS) {
     }
   }
   check(spreads > 0, 'farm: no ground transitions');
+}
+
+// ---------- Mixed ground tiles stand for full ones ----------
+
+for (const [tileset, table] of Object.entries(MIXED_GROUND)) {
+  const manifest = manifests.get(tileset);
+  check(!!manifest, `MIXED_GROUND: unknown tileset ${tileset}`);
+  if (!manifest) continue;
+  setTileset(manifest);
+  for (const [mixed, full] of Object.entries(table)) {
+    check(catalog.bases.ground.includes(full) && !isMixedGround(full), `${tileset}: ${mixed} stands for ${full}, which is not a full ground tile`);
+    check(!!terrainOfBase(tileset, full), `${tileset}: ${full} has no terrain`);
+  }
+  // Old maps load with the full tile, facing kept.
+  const [mixed, full] = Object.entries(table)[0] ?? ['', ''];
+  const old = { version: 2, tileset, cols: 2, rows: 1, ground: {}, decals: [], objects: [] } as TownMap;
+  setGround(old, 1, 0, pieceId(mixed, 'E'));
+  check(groundAt(normalizeMap(old), 1, 0) === pieceId(full, 'E'), `${tileset}: ${mixed} doesn't load as ${full}`);
 }
 
 // Resizing keeps the map square and drops what no longer fits.

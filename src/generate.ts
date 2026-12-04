@@ -65,6 +65,12 @@ interface Theme {
   paving: string[];
   /** How much of the open ground is the first paving piece. */
   mainShare?: number;
+  /**
+   * Blobs of other ground over the paving, for ground that isn't one terrain: bare dirt in
+   * grass. Patches come out in clumps, so the drawn edges between terrains read as banks
+   * rather than speckle. `share` is the part of the map they cover.
+   */
+  patches?: { names: string[]; share: number };
   roadStyle: RoadStyle;
   alongX: Road[];
   alongY: Road[];
@@ -165,8 +171,8 @@ function themeFor(kind: MapKind): Theme {
     case 'farm':
       return {
         ...RURAL_BASE,
-        paving: ['Ground G1', 'Ground G2', 'Ground G7', 'Ground G8'],
-        mainShare: 0.82,
+        paving: ['Ground G1'],
+        patches: { names: ['Ground E8', 'Ground E1'], share: 0.14 },
         alongX: [{ at: 21, width: 3 }],
         alongY: [{ at: 9, width: 2, style: 'dirt' }],
         buildings: 4,
@@ -176,15 +182,15 @@ function themeFor(kind: MapKind): Theme {
         trees: 10,
         weeds: 50,
         water: 0.04,
-        fields: { fence: 'Fence A', count: 3, soil: ['Ground E1', 'Ground E2', 'Ground E3', 'Ground C1'] },
+        fields: { fence: 'Fence A', count: 3, soil: ['Ground E8', 'Ground E8', 'Ground E1', 'Ground C1'] },
         landmarks: { names: ['Silo', 'WaterTower', 'Windmill'], count: 3 },
         rails: 28,
       };
     case 'woods':
       return {
         ...RURAL_BASE,
-        paving: ['Ground G1', 'Ground G4', 'Ground G5', 'Ground G2', 'Ground C2'],
-        mainShare: 0.75,
+        paving: ['Ground G1'],
+        patches: { names: ['Ground E8', 'Ground E8', 'Ground C2', 'Ground E1'], share: 0.2 },
         alongX: [{ at: 7, width: 2, style: 'dirt' }],
         alongY: [{ at: 22, width: 3 }],
         buildings: 3,
@@ -271,6 +277,7 @@ export function generateMap(kind: MapKind, seed = 1, opts: Partial<Omit<GenSetti
       setGround(map, x, y, pieceId(name ?? theme.paving[0] ?? 'Ground A1', randomDir(rand)));
     }
   }
+  if (theme.patches) placePatches(map, theme.patches, rand);
   const alongX = new Set<string>();
   const alongY = new Set<string>();
   for (const road of theme.alongX) paintRoad(map, alongX, road, 'x', road.style ?? theme.roadStyle, rand);
@@ -312,19 +319,53 @@ function randomDir(rand: () => number): Dir {
   return (['N', 'E', 'S', 'W'] as const)[Math.floor(rand() * 4)] ?? 'N';
 }
 
-/** Ground pieces of a family that exist, like Ground B2 to B13. */
-function groundRange(prefix: string, from: number, to: number): string[] {
-  const out: string[] = [];
-  for (let i = from; i <= to; i++) if (catalog.bases.ground.includes(`${prefix}${i}`)) out.push(`${prefix}${i}`);
+/** Smooth random values in 0..1 over the map, in blobs about `scale` cells across. */
+function blobField(cols: number, rows: number, scale: number, rand: () => number): number[] {
+  const gw = Math.ceil(cols / scale) + 2;
+  const gh = Math.ceil(rows / scale) + 2;
+  const grid = Array.from({ length: gw * gh }, () => rand());
+  const ease = (k: number) => k * k * (3 - 2 * k);
+  const out: number[] = [];
+  for (let x = 0; x < cols; x++) {
+    for (let y = 0; y < rows; y++) {
+      const fx = x / scale;
+      const fy = y / scale;
+      const ix = Math.floor(fx);
+      const iy = Math.floor(fy);
+      const u = ease(fx - ix);
+      const v = ease(fy - iy);
+      const at = (i: number, j: number) => grid[j * gw + i] ?? 0;
+      const top = at(ix, iy) * (1 - u) + at(ix + 1, iy) * u;
+      const bottom = at(ix, iy + 1) * (1 - u) + at(ix + 1, iy + 1) * u;
+      out.push(top * (1 - v) + bottom * v);
+    }
+  }
   return out;
+}
+
+/** Clumps of other ground over the paving, covering about `share` of the map. */
+function placePatches(map: TownMap, patches: NonNullable<Theme['patches']>, rand: () => number): void {
+  if (!patches.names.length || patches.share <= 0) return;
+  const where = blobField(map.cols, map.rows, 4, rand);
+  // By rank, so each name gets an even share of the patches.
+  const mix = blobField(map.cols, map.rows, 7, rand);
+  const order = [...mix].sort((a, b) => a - b);
+  const which = mix.map((v) => order.indexOf(v) / mix.length);
+  const cut = [...where].sort((a, b) => a - b)[Math.floor((1 - patches.share) * where.length)] ?? 1;
+  let i = 0;
+  for (let x = 0; x < map.cols; x++) {
+    for (let y = 0; y < map.rows; y++, i++) {
+      if ((where[i] ?? 0) < cut) continue;
+      const k = Math.min(patches.names.length - 1, Math.floor((which[i] ?? 0) * patches.names.length));
+      setGround(map, x, y, pieceId(patches.names[k]!, randomDir(rand)));
+    }
+  }
 }
 
 /** A road along x runs through rows `at`.., along y through columns. */
 function paintRoad(map: TownMap, roads: Set<string>, road: Road, axis: 'x' | 'y', style: RoadStyle, rand: () => number): void {
   const len = axis === 'x' ? map.cols : map.rows;
   const centre = road.width % 2 === 1 ? road.at + (road.width - 1) / 2 : -1;
-  const worn = groundRange('Ground B', 2, 13);
-  const mud = groundRange('Ground E', 1, 10);
   for (let i = 0; i < len; i++) {
     for (let j = road.at; j < road.at + road.width; j++) {
       const [x, y] = axis === 'x' ? [i, j] : [j, i];
@@ -336,11 +377,10 @@ function paintRoad(map: TownMap, roads: Set<string>, road: Road, axis: 'x' | 'y'
         else if (j === road.at + road.width - 1) id = pieceId('Ground B4', EDGE_DIR[axis === 'x' ? 's' : 'e'] ?? 'N');
         else if (j === centre) id = pieceId(road.width >= 5 ? 'Ground B2' : 'Ground B7', axis === 'x' ? 'E' : 'N');
       } else if (style === 'country') {
-        // Patched asphalt, with a dashed centre line every other cell.
+        // Plain asphalt with a dashed centre line every other cell; the verge is drawn.
         if (j === centre && i % 2 === 0) id = pieceId('Ground B14', axis === 'x' ? 'E' : 'N');
-        else if (rand() < 0.35 && worn.length) id = pieceId(pick(worn, rand), randomDir(rand));
       } else {
-        id = pieceId(mud.length ? pick(mud, rand) : 'Ground E1', randomDir(rand));
+        id = pieceId('Ground E1', randomDir(rand));
       }
       setGround(map, x, y, id);
       roads.add(cellKey(x, y));

@@ -1,4 +1,4 @@
-import { catalog, defaultGround, piece, pieceId, pieceUrl, splitId, useTileset } from './catalog';
+import { catalog, defaultGround, isMixedGround, piece, pieceId, pieceUrl, splitId, useTileset } from './catalog';
 import { mountCollisionEditor } from './collisionEditor';
 import type { Game } from './game';
 import { input } from './game';
@@ -150,7 +150,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     l === 'water'
       ? catalog.bases.ground.filter((b) => isWaterGround(pieceId(b, 'N')))
       : l === 'ground'
-        ? catalog.bases.ground.filter((b) => !isWaterGround(pieceId(b, 'N')))
+        ? catalog.bases.ground.filter((b) => !isWaterGround(pieceId(b, 'N')) && !isMixedGround(b))
         : (catalog.bases[l] ?? []);
   const current = () => {
     const list = names(layer);
