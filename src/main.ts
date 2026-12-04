@@ -1,5 +1,5 @@
 import { loadCatalog } from './catalog';
-import { editorDraw, editorToggle, mountEditor } from './editor';
+import { EDITOR_FIELDS, editorDraw, editorToggle, mountEditor } from './editor';
 import { Game, input, preloadUsed, saveDev, STAGE_LEN, STAGES } from './game';
 import { worldToScreen, type View } from './iso';
 import { MAP_KINDS, isMapKind } from './generate';
@@ -146,6 +146,8 @@ let game: Game | null = null;
 
 window.addEventListener('keydown', (ev) => {
   if (ev.target instanceof Element && ev.target.closest('#dev')) return;
+  // The editor's size box, sliders and type list take their own keys.
+  if (ev.target instanceof Element && ev.target.matches(EDITOR_FIELDS)) return;
   if (ev.code === 'Backquote' && game && !game.picking && !game.editing) {
     dev.hidden = !dev.hidden;
     return;

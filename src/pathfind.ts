@@ -1,10 +1,12 @@
 // Flow-field pathfinding: one distance map from the target, shared by every zombie.
-import { fits, type MapIndex } from './mapdata';
+import { fits, inWater, type MapIndex } from './mapdata';
 
 /** Nav nodes per grid cell, along each axis. */
 const RES = 3;
 const STEP = 1 / RES;
 const DIAG = Math.SQRT2;
+/** Steps through water cost this much more: zombies wade in only when going round is far longer. */
+const WATER_COST = 2.5;
 /** The eight neighbours, as [dx, dy, cost]. */
 const NEIGHBOURS: [number, number, number][] = [
   [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
@@ -16,6 +18,8 @@ export class FlowField {
   readonly w: number;
   readonly h: number;
   private open: Uint8Array;
+  /** Cost multiplier for stepping onto each node. */
+  private cost: Float32Array;
   private dist: Float64Array;
   private targetNode = -1;
 
@@ -23,10 +27,14 @@ export class FlowField {
     this.w = cols * RES;
     this.h = rows * RES;
     this.open = new Uint8Array(this.w * this.h);
+    this.cost = new Float32Array(this.w * this.h).fill(1);
     this.dist = new Float64Array(this.w * this.h).fill(Infinity);
     for (let y = 0; y < this.h; y++) {
       for (let x = 0; x < this.w; x++) {
-        this.open[y * this.w + x] = fits((x + 0.5) * STEP, (y + 0.5) * STEP, radius, index, cols, rows) ? 1 : 0;
+        const gx = (x + 0.5) * STEP;
+        const gy = (y + 0.5) * STEP;
+        this.open[y * this.w + x] = fits(gx, gy, radius, index, cols, rows) ? 1 : 0;
+        if (index.water.length && inWater(index, gx, gy)) this.cost[y * this.w + x] = WATER_COST;
       }
     }
   }
@@ -86,7 +94,7 @@ export class FlowField {
         // No cutting corners past a wall.
         if (dx && dy && (!this.walkable(x + dx, y) || !this.walkable(x, y + dy))) continue;
         const j = ny * w + nx;
-        const nd = d + cost;
+        const nd = d + cost * this.cost[j]!;
         if (nd < dist[j]!) {
           dist[j] = nd;
           heap.push(j, nd);
@@ -123,14 +131,14 @@ export class FlowField {
     return { gx: (bx + 0.5) * STEP, gy: (by + 0.5) * STEP };
   }
 
-  /** True if a body of this size could walk straight from a to b. */
+  /** True if a body of this size could walk straight from a to b without wading: water sends it to the flow field, which weighs going round. */
   clear(ax: number, ay: number, bx: number, by: number): boolean {
     const len = Math.hypot(bx - ax, by - ay);
     const steps = Math.ceil(len / (STEP * 0.5));
     for (let s = 1; s < steps; s++) {
       const t = s / steps;
       const i = this.node(ax + (bx - ax) * t, ay + (by - ay) * t);
-      if (i < 0 || !this.open[i]) return false;
+      if (i < 0 || !this.open[i] || this.cost[i] !== 1) return false;
     }
     return true;
   }

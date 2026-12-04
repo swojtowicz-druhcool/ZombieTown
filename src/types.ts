@@ -39,6 +39,19 @@ export interface TownMap {
   ground: Record<string, string>;
   decals: Decal[];
   objects: MapObject[];
+  /** How the map was last generated, so the editor's Regenerate starts from the same settings. */
+  gen?: GenSettings;
+}
+
+/** Things the generator scatters, each with a density slider in the editor. */
+export type DensityKey = 'buildings' | 'barricades' | 'vehicles' | 'props' | 'trees' | 'plants' | 'splats' | 'water';
+
+export interface GenSettings {
+  kind: string;
+  /** Cells per side: maps are square. */
+  size: number;
+  /** Per thing: 1 is the map type's usual amount, 0 none, 3 three times as much. */
+  density: Record<DensityKey, number>;
 }
 
 /** A tileset piece drawn in one facing. Pixel anchor sits on the footprint's north corner. */
@@ -57,6 +70,8 @@ export interface Piece extends SpriteDef {
   boxes: { x0: number; y0: number; x1: number; y1: number }[];
   /** Wall pieces: the cell edges they stand on, from n (y = 0), e (x = 1), s (y = 1), w (x = 0). */
   edges?: string;
+  /** Ground pieces: where the tile shows water, in cells. Water slows and unsteadies whoever wades in. */
+  water?: { x0: number; y0: number; x1: number; y1: number }[];
 }
 
 /** A strip of square frames played once, like a blood splash. */

@@ -1,11 +1,23 @@
-import { catalog, defaultGround, piece, pieceId, pieceUrl, splitId } from './catalog';
+import { catalog, defaultGround, piece, pieceId, pieceUrl, splitId, useTileset } from './catalog';
 import { mountCollisionEditor } from './collisionEditor';
 import type { Game } from './game';
 import { input } from './game';
+import {
+  clampSize,
+  defaultSettings,
+  DENSITIES,
+  generateMap,
+  isMapKind,
+  MAP_KINDS,
+  MAX_MAP_SIZE,
+  MIN_MAP_SIZE,
+  tilesetOf,
+  type MapKind,
+} from './generate';
 import { screenToGrid, type View } from './iso';
-import { groundAt, growMap, objectAt, objectId, placementOk, setGround } from './mapdata';
+import { groundAt, isWaterGround, objectAt, objectId, placementOk, resizeMap, setGround } from './mapdata';
 import type { DrawOpts, Ghost } from './render';
-import { DIRS, OBJ_CATS, type Dir, type LayerId, type ObjCat, type TownMap } from './types';
+import { DIRS, OBJ_CATS, type DensityKey, type Dir, type LayerId, type ObjCat, type TownMap } from './types';
 
 type EditTool = 'brush' | 'line' | 'rect' | 'fill' | 'pick';
 
@@ -17,8 +29,12 @@ const TOOLS: { id: EditTool; label: string; key: string }[] = [
   { id: 'pick', label: 'Pick', key: 'I' },
 ];
 
-const LAYERS: { id: LayerId; label: string }[] = [
+/** Editor layers: the map's own, plus Water, which paints the ground tiles that show water. */
+type EdLayer = LayerId | 'water';
+
+const LAYERS: { id: EdLayer; label: string }[] = [
   { id: 'ground', label: 'Ground' },
+  { id: 'water', label: 'Water' },
   { id: 'decals', label: 'Splats' },
   { id: 'walls', label: 'Walls' },
   { id: 'details', label: 'Wall details' },
@@ -28,6 +44,9 @@ const LAYERS: { id: LayerId; label: string }[] = [
 ];
 
 const DIR_LABEL: Record<Dir, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
+
+/** Editor fields that type or step with the keyboard, so shortcuts leave them alone. */
+export const EDITOR_FIELDS = '#editor input[type="number"], #editor input[type="range"], #editor select';
 
 export const editorDraw: DrawOpts & { active: boolean } = {
   active: false,
@@ -39,13 +58,15 @@ export const editorDraw: DrawOpts & { active: boolean } = {
   preview: null,
 };
 
-const isObjCat = (layer: LayerId): layer is ObjCat => (OBJ_CATS as readonly string[]).includes(layer);
+const isObjCat = (layer: EdLayer): layer is ObjCat => (OBJ_CATS as readonly string[]).includes(layer);
+/** Layers that paint ground tiles. */
+const paintsGround = (layer: EdLayer): boolean => layer === 'ground' || layer === 'water';
 
 export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () => View): (dt: number) => void {
   const hidden = editorDraw.hidden;
-  let layer: LayerId = 'ground';
+  let layer: EdLayer = 'ground';
   /** The selected piece name per layer, so switching layers keeps each choice. */
-  const chosen: Partial<Record<LayerId, string>> = {};
+  const chosen: Partial<Record<EdLayer, string>> = {};
   let dir: Dir = 'N';
   let open = false;
   const undo: string[] = [];
@@ -84,11 +105,24 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
       <div class="palette kit" id="ed-palette"></div>
       <h3>Map</h3>
       <div class="row">
-        <button type="button" id="ed-col">+ column</button>
-        <button type="button" id="ed-row">+ row</button>
         <button type="button" id="ed-undo">Undo</button>
         <button type="button" id="ed-redo">Redo</button>
         <button type="button" id="ed-grid">Grid</button>
+      </div>
+      <div class="ed-size">
+        <label for="ed-size">Size</label>
+        <input type="number" id="ed-size" min="${MIN_MAP_SIZE}" max="${MAX_MAP_SIZE}" step="1" inputmode="numeric">
+        <span id="ed-size-x">× 32</span>
+        <button type="button" id="ed-resize" title="Make the map this size, keeping what's on it">Resize</button>
+      </div>
+      <h3>Generate</h3>
+      <div class="ed-gen">
+        <label class="ed-kind">Type <select id="ed-kind"></select></label>
+        <div id="ed-sliders"></div>
+        <div class="row">
+          <button type="button" id="ed-regen" class="regen" title="Build a new map of this type, size and mix. Undo brings the old one back.">Regenerate</button>
+          <button type="button" id="ed-gen-reset" title="Put the sliders back to this type's usual mix">Defaults</button>
+        </div>
       </div>
       <h3>Collision</h3>
       <div class="row">
@@ -96,7 +130,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
         <button type="button" id="ed-hits" title="Show collision boxes on the map (H)">Hitboxes</button>
       </div>
       <p class="status" id="ed-status">Ready</p>
-      <p class="help">Brush drags. Line and Area drag, then release. Fill replaces a connected patch. Pick samples a cell (Alt-click does this from any tool). T turns pieces to the next facing; brush over a placed piece to turn it. Walls on different edges of a cell can share it. Right click erases. Middle mouse or WASD pans. Wheel zooms. Keys 1–9 pick a brush. B, L, R, F, and I select tools. G toggles the grid. C edits collision boxes for the selected piece; H shows them on the map. Ctrl+Z undoes.</p>
+      <p class="help">Water can be waded: it halves speed (for 2s after, too) and throws off aim. Brush drags. Line and Area drag, then release. Fill replaces a connected patch. Pick samples a cell (Alt-click does this from any tool). T turns pieces to the next facing; brush over a placed piece to turn it. Walls on different edges of a cell can share it. Right click erases. Middle mouse or WASD pans. Wheel zooms. Keys 1–9 pick a brush. B, L, R, F, and I select tools. G toggles the grid. C edits collision boxes for the selected piece; H shows them on the map. Ctrl+Z undoes.</p>
     </div>`;
   const phone = document.querySelector('#phone');
   (phone ?? document.body).appendChild(root);
@@ -108,7 +142,12 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   const statusEl = root.querySelector('#ed-status') as HTMLElement;
   const toolLabel = root.querySelector('#ed-tool-label') as HTMLElement;
 
-  const names = (l: LayerId) => catalog.bases[l] ?? [];
+  const names = (l: EdLayer) =>
+    l === 'water'
+      ? catalog.bases.ground.filter((b) => isWaterGround(pieceId(b, 'N')))
+      : l === 'ground'
+        ? catalog.bases.ground.filter((b) => !isWaterGround(pieceId(b, 'N')))
+        : (catalog.bases[l] ?? []);
   const current = () => {
     const list = names(layer);
     const name = chosen[layer];
@@ -143,28 +182,45 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     }
   };
 
-  const applyMap = (next: TownMap) => {
+  const applyMap = async (next: TownMap) => {
+    // A regenerated map may be of another type, built from another tileset.
+    if (next.tileset !== catalog.tileset) await useTileset(next.tileset);
+    game.map.tileset = next.tileset;
     game.map.cols = next.cols;
     game.map.rows = next.rows;
     game.map.ground = next.ground;
     game.map.decals = next.decals;
     game.map.objects = next.objects;
+    if (next.gen) game.map.gen = next.gen;
+    else delete game.map.gen;
     game.rebuild();
+    game.fitToMap();
+    renderPalette();
+    syncSize();
   };
 
-  const undoOnce = () => {
+  const undoOnce = async () => {
     const prev = undo.pop();
     if (!prev) return;
     redo.push(JSON.stringify(game.map));
-    applyMap(JSON.parse(prev) as TownMap);
+    await applyMap(JSON.parse(prev) as TownMap);
     scheduleSave();
   };
 
-  const redoOnce = () => {
+  const redoOnce = async () => {
     const next = redo.pop();
     if (!next) return;
     undo.push(JSON.stringify(game.map));
-    applyMap(JSON.parse(next) as TownMap);
+    await applyMap(JSON.parse(next) as TownMap);
+    scheduleSave();
+  };
+
+  /** Keep a change for undo, show it and save it. */
+  const commit = async (before: string, next: TownMap) => {
+    undo.push(before);
+    if (undo.length > 40) undo.shift();
+    redo.length = 0;
+    await applyMap(next);
     scheduleSave();
   };
 
@@ -175,12 +231,15 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
       label.className = item.id === layer ? 'on' : '';
       const eye = document.createElement('input');
       eye.type = 'checkbox';
-      eye.checked = !hidden.has(item.id);
+      // Water is drawn with the ground, so the ground's eye shows and hides it.
+      const shows: LayerId = item.id === 'water' ? 'ground' : item.id;
+      eye.checked = !hidden.has(shows);
       eye.title = 'Show layer';
+      if (item.id === 'water') eye.style.visibility = 'hidden';
       eye.addEventListener('click', (ev) => ev.stopPropagation());
       eye.addEventListener('change', () => {
-        if (eye.checked) hidden.delete(item.id);
-        else hidden.add(item.id);
+        if (eye.checked) hidden.delete(shows);
+        else hidden.add(shows);
       });
       const name = document.createElement('span');
       name.textContent = item.label;
@@ -240,7 +299,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = name === sel ? 'sel' : '';
-      if (layer === 'ground') btn.classList.add('tile');
+      if (paintsGround(layer)) btn.classList.add('tile');
       btn.style.backgroundImage = `url("${pieceUrl(pieceId(name, dir))}")`;
       btn.title = name;
       btn.dataset.name = name;
@@ -283,7 +342,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     const map = game.map;
     if (cx < 0 || cy < 0 || cx >= map.cols || cy >= map.rows) return;
     const name = current();
-    if (layer === 'ground') {
+    if (paintsGround(layer)) {
       setGround(map, cx, cy, erasing || !name ? defaultGround(map.tileset) : pieceId(name, dir));
       return;
     }
@@ -390,7 +449,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   const region = (cx: number, cy: number): { cx: number; cy: number }[] => {
     if (!inMap(cx, cy)) return [];
     const map = game.map;
-    if (layer === 'ground') {
+    if (paintsGround(layer)) {
       const target = groundAt(map, cx, cy);
       return walk(cx, cy, (x, y) => groundAt(map, x, y) === target);
     }
@@ -440,9 +499,13 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     const cy = Math.floor(gy);
     const map = game.map;
     if (!inMap(cx, cy)) return;
-    if (layer === 'ground') {
-      const found = splitId(groundAt(map, cx, cy));
-      chosen.ground = found.base;
+    if (paintsGround(layer)) {
+      const id = groundAt(map, cx, cy);
+      const found = splitId(id);
+      // Picking water from the ground layer (or dry ground from water) switches layer to match.
+      layer = isWaterGround(id) ? 'water' : 'ground';
+      chosen[layer] = found.base;
+      renderLayers();
       setDir(found.dir);
       return;
     }
@@ -480,7 +543,7 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     const name = current();
     let ghost: Ghost | null = null;
     if (name && piece(name, dir)) {
-      if (layer === 'ground') ghost = { kind: 'ground', name, dir, gx: cx, gy: cy, ok: true };
+      if (paintsGround(layer)) ghost = { kind: 'ground', name, dir, gx: cx, gy: cy, ok: true };
       else if (layer === 'decals') ghost = { kind: 'decal', name, dir, gx: gx - 0.5, gy: gy - 0.5, ok: true };
       else if (isObjCat(layer)) {
         const cat = layer;
@@ -640,30 +703,138 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     hitsOn = !hitsOn;
     syncViewToggles();
   });
-  root.querySelector('#ed-undo')?.addEventListener('click', undoOnce);
-  root.querySelector('#ed-redo')?.addEventListener('click', redoOnce);
-  const grow = (axis: 'col' | 'row') => {
-    const before = JSON.stringify(game.map);
-    growMap(game.map, axis);
-    undo.push(before);
-    game.rebuild();
-    scheduleSave();
+  root.querySelector('#ed-undo')?.addEventListener('click', () => void undoOnce());
+  root.querySelector('#ed-redo')?.addEventListener('click', () => void redoOnce());
+
+  // ---------- Size and generation ----------
+
+  const sizeEl = root.querySelector('#ed-size') as HTMLInputElement;
+  const sizeX = root.querySelector('#ed-size-x') as HTMLElement;
+  const kindEl = root.querySelector('#ed-kind') as HTMLSelectElement;
+  const slidersEl = root.querySelector('#ed-sliders') as HTMLElement;
+  const density = {} as Record<DensityKey, number>;
+  const sliders = new Map<DensityKey, { input: HTMLInputElement; out: HTMLElement }>();
+
+  for (const k of MAP_KINDS) {
+    const opt = document.createElement('option');
+    opt.value = k.id;
+    opt.textContent = `${k.label} (${k.tileset === 'zombiecity1' ? 'city' : 'rural'})`;
+    kindEl.append(opt);
+  }
+
+  const fmt = (key: DensityKey, v: number) => (key === 'water' ? `${Math.round(v * 100)}% of map` : `${Math.round(v * 100)}%`);
+
+  for (const d of DENSITIES) {
+    const row = document.createElement('label');
+    row.className = 'ed-slider';
+    const name = document.createElement('span');
+    name.textContent = d.label;
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = '0';
+    input.max = String(d.max);
+    input.step = String(d.step);
+    input.title = d.key === 'water' ? 'How much of the map is under water' : `How many ${d.label.toLowerCase()}, against this type's usual amount`;
+    const out = document.createElement('output');
+    input.addEventListener('input', () => {
+      density[d.key] = Number(input.value);
+      out.textContent = fmt(d.key, density[d.key]);
+    });
+    row.append(name, input, out);
+    slidersEl.append(row);
+    sliders.set(d.key, { input, out });
+  }
+
+  const showSliders = () => {
+    for (const [key, s] of sliders) {
+      s.input.value = String(density[key] ?? 1);
+      s.out.textContent = fmt(key, density[key] ?? 1);
+    }
   };
-  root.querySelector('#ed-col')?.addEventListener('click', () => grow('col'));
-  root.querySelector('#ed-row')?.addEventListener('click', () => grow('row'));
+
+  /** The type a map was made as, or the first type built from its tileset. */
+  const kindOfMap = (): MapKind => {
+    const saved = game.map.gen?.kind;
+    if (saved && isMapKind(saved)) return saved;
+    return MAP_KINDS.find((k) => k.tileset === game.map.tileset)?.id ?? 'town';
+  };
+
+  const useDefaults = (kind: MapKind) => Object.assign(density, defaultSettings(kind).density);
+
+  const syncSize = () => {
+    sizeEl.value = String(game.map.cols);
+    sizeX.textContent = `× ${game.map.cols}`;
+  };
+
+  /** Fill the generate panel from the map: its type and the mix it was made with. */
+  const syncGen = () => {
+    const kind = kindOfMap();
+    kindEl.value = kind;
+    useDefaults(kind);
+    if (game.map.gen && game.map.gen.kind === kind) Object.assign(density, game.map.gen.density);
+    showSliders();
+    syncSize();
+  };
+  syncGen();
+
+  sizeEl.addEventListener('input', () => {
+    sizeX.textContent = `× ${sizeEl.value || '?'}`;
+  });
+  sizeEl.addEventListener('change', () => {
+    sizeEl.value = String(clampSize(Number(sizeEl.value)));
+    sizeX.textContent = `× ${sizeEl.value}`;
+  });
+  kindEl.addEventListener('change', () => {
+    if (!isMapKind(kindEl.value)) return;
+    useDefaults(kindEl.value);
+    showSliders();
+  });
+  root.querySelector('#ed-gen-reset')?.addEventListener('click', () => {
+    if (!isMapKind(kindEl.value)) return;
+    useDefaults(kindEl.value);
+    showSliders();
+  });
+
+  root.querySelector('#ed-resize')?.addEventListener('click', () => {
+    const size = clampSize(Number(sizeEl.value));
+    if (size === game.map.cols && size === game.map.rows) return;
+    const before = JSON.stringify(game.map);
+    const next = JSON.parse(before) as TownMap;
+    resizeMap(next, size);
+    void commit(before, next).then(() => setStatus(`Map is now ${size} × ${size}`));
+  });
+
+  const regen = root.querySelector('#ed-regen') as HTMLButtonElement;
+  regen.addEventListener('click', async () => {
+    if (!isMapKind(kindEl.value)) return;
+    const kind = kindEl.value;
+    const size = clampSize(Number(sizeEl.value));
+    regen.disabled = true;
+    try {
+      const before = JSON.stringify(game.map);
+      await useTileset(tilesetOf(kind));
+      const next = generateMap(kind, Math.floor(Math.random() * 1_000_000_000), { size, density: { ...density } });
+      await commit(before, next);
+      game.centrePlayer();
+      setStatus(`New ${kind} map, ${size} × ${size}. Undo to go back.`);
+    } finally {
+      regen.disabled = false;
+    }
+  });
 
   window.addEventListener('keydown', (ev) => {
     if (!open || ev.repeat || coll.isOpen()) return;
+    if (ev.target instanceof Element && ev.target.matches(EDITOR_FIELDS)) return;
     const mod = ev.ctrlKey || ev.metaKey;
     if (ev.code === 'KeyZ' && mod && ev.shiftKey) {
       ev.preventDefault();
-      redoOnce();
+      void redoOnce();
     } else if (ev.code === 'KeyZ' && mod) {
       ev.preventDefault();
-      undoOnce();
+      void undoOnce();
     } else if (ev.code === 'KeyY' && mod) {
       ev.preventDefault();
-      redoOnce();
+      void redoOnce();
     } else if (ev.code === 'KeyS' && mod) {
       ev.preventDefault();
       void persist();
@@ -695,7 +866,10 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     root.hidden = !open;
     editorDraw.active = open;
     // The level may have changed tileset since the palette was drawn.
-    if (open) renderPalette();
+    if (open) {
+      renderPalette();
+      syncGen();
+    }
     syncViewToggles();
     if (!open) {
       editorDraw.hover = null;

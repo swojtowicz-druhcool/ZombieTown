@@ -2,3 +2,4 @@
 - Art lives in `assets/tilesets/<name>/` and `assets/characters/<pack>/`; tilesets are listed in `TILESETS` in `src/catalog.ts` (each map stores its own), and the zombie pack and player are `ZOMBIE_PACK` and `PLAYER`. Map types per tileset are `MAP_KINDS` in `src/generate.ts`.
 - After adding or changing art, run `npm run assets` to rebuild `tileset.json` and `zombies.json` (manifests plus default collision boxes).
 - Run `npm test` to execute the asset, map and generator checks (`scripts/asset-check.ts`).
+- Water is ground tiles whose top shows teal water: `npm run assets` maps it into each piece's `water` boxes. Water slows (and unsteadies) but never blocks; see `inWater` in `src/mapdata.ts`.
