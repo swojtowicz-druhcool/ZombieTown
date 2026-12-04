@@ -2,6 +2,7 @@
 //   npm test
 import fs from 'node:fs';
 import path from 'node:path';
+import { buyGun, buyUpgrade, equipGun, GUNS, gunStats, MAX_UPGRADE, upgradeCost, type Armory } from '../src/armory.ts';
 import { catalog, isMixedGround, MIXED_GROUND, pieceId, PLAYER, setManifests, setTileset, TILESETS, ZOMBIE_PACK } from '../src/catalog.ts';
 import { DENSITIES, generateMap, MAP_KINDS } from '../src/generate.ts';
 import { fits, groundAt, indexMap, inWater, isTownMap, isWaterGround, normalizeMap, objectId, placementOk, resizeMap, setGround } from '../src/mapdata.ts';
@@ -274,6 +275,27 @@ for (const [tileset, table] of Object.entries(MIXED_GROUND)) {
   const old = { version: 2, tileset, cols: 2, rows: 1, ground: {}, decals: [], objects: [] } as TownMap;
   setGround(old, 1, 0, pieceId(mixed, 'E'));
   check(groundAt(normalizeMap(old), 1, 0) === pieceId(full, 'E'), `${tileset}: ${mixed} doesn't load as ${full}`);
+}
+
+// ---------- Armory ----------
+
+{
+  check(GUNS.length === 3 && GUNS.filter((g) => g.price === 0).length === 1, 'armory: three guns, one free');
+  for (const gun of GUNS) {
+    const s0 = gunStats(gun.id);
+    const s5 = gunStats(gun.id, { damage: MAX_UPGRADE, rate: MAX_UPGRADE, special: MAX_UPGRADE });
+    check(s0.damage > 0 && s0.interval > 0 && s0.pellets >= 1 && s0.range > 0, `armory ${gun.id}: odd base stats`);
+    check(s5.damage > s0.damage && s5.interval < s0.interval, `armory ${gun.id}: upgrades do nothing`);
+    for (let l = 1; l < MAX_UPGRADE; l++) check(upgradeCost(gun, l) > upgradeCost(gun, l - 1), `armory ${gun.id}: costs don't rise`);
+    check(!Number.isFinite(upgradeCost(gun, MAX_UPGRADE)), `armory ${gun.id}: a level past the max has a price`);
+  }
+  const a: Armory = { cash: 100, owned: ['ar'], equipped: 'ar', levels: {} };
+  check(!buyGun(a, 'sniper') && a.cash === 100, 'armory: bought a gun without the cash');
+  check(!equipGun(a, 'sniper') && a.equipped === 'ar', 'armory: equipped a gun not owned');
+  check(buyUpgrade(a, 'ar', 'damage') && a.cash === 100 - upgradeCost(GUNS[0]!, 0) && a.levels.ar?.damage === 1, 'armory: upgrade not bought');
+  a.cash = 10_000;
+  check(buyGun(a, 'shotgun') && a.equipped === 'shotgun' && !buyGun(a, 'shotgun'), 'armory: buying a gun equips it once');
+  check(!buyUpgrade(a, 'sniper', 'rate'), 'armory: upgraded a gun not owned');
 }
 
 // Resizing keeps the map square and drops what no longer fits.

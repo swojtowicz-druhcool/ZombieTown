@@ -35,7 +35,7 @@ export const BRANCHES: Record<BranchId, Branch> = {
 };
 
 export const PERKS: Perk[] = [
-  { id: 'damage', branch: 'fire', tier: 1, icon: 'bullet', name: 'Hollow points', max: 5, desc: '+1 bullet damage' },
+  { id: 'damage', branch: 'fire', tier: 1, icon: 'bullet', name: 'Hollow points', max: 5, desc: 'Bullets hit harder: +100% of the gun\'s base damage' },
   { id: 'crit', branch: 'fire', tier: 2, icon: 'crit', name: 'Crit rounds', max: 3, req: [['damage', 1]], desc: '+10% chance for double damage' },
   { id: 'pierce', branch: 'fire', tier: 2, icon: 'pierce', name: 'Piercing', max: 2, req: [['damage', 2]], desc: 'Bullets pass through 1 more zombie' },
   { id: 'explode', branch: 'fire', tier: 3, icon: 'burst', name: 'Explosive rounds', max: 2, req: [['crit', 1], ['pierce', 1]], desc: 'Hits burst for a third of their damage nearby; rank 2 is wider' },

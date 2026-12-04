@@ -1,3 +1,5 @@
+import { armory, GUN } from './armory';
+import { mountArmory } from './armoryPanel';
 import { loadCatalog } from './catalog';
 import { EDITOR_FIELDS, editorDraw, editorToggle, mountEditor } from './editor';
 import { Game, input, preloadUsed, saveDev, STAGE_LEN, STAGES } from './game';
@@ -36,6 +38,7 @@ hud.innerHTML = `
     <span class="chip" id="mapname"></span>
     <span class="chip">${icon.clock}<b id="clock">00:00</b></span>
     <span class="chip kills">${icon.skull}<b id="kills">0</b></span>
+    <span class="chip cash" title="Cash, kept between runs">${perkIcons.coin}<b id="cash">0</b></span>
   </div>
   <div class="stage-chip" id="stagechip">
     <span class="stage-n"></span><span class="stage-name"></span><b class="stage-left"></b>
@@ -102,6 +105,7 @@ picker.innerHTML = `
       <div class="logo">Zombie<span>Town</span></div>
       <p class="tagline">Pick your ground. Hold the line.</p>
     </header>
+    <section class="panel" id="armory"></section>
     <section class="panel">
       <h3>Levels</h3>
       <div class="level-list"></div>
@@ -122,6 +126,7 @@ hud.hidden = true;
 hud.append(stats);
 phone.append(hud, stageBanner, bossBar, banner, modal, devBtn, dev, levelsBtn, picker, loading);
 const touch = mountTouchControls(phone, canvas);
+const armoryPanel = mountArmory(picker.querySelector('#armory') as HTMLElement);
 
 // The canvas, not the frame: the desktop editor sidebar takes part of the frame.
 const view = (): View => {
@@ -272,6 +277,8 @@ function syncStage(game: Game, view: View, dt: number): void {
     ['damage', `${Math.round(game.damageDealt)} · ${(game.damageDealt / Math.max(game.time, 1)).toFixed(1)}/s`],
     ['xp', `${Math.round(game.xpGained)} total · ${((game.xpGained / mins)).toFixed(0)}/min`],
     ['player', `lv ${game.level} · ${Math.ceil(game.hp)}/${game.maxHp} hp`],
+    ['gun', `${GUN[game.gun].name} · ${(game.gs.damage * game.bulletDamage).toFixed(2)}×${game.shots} every ${game.fireInterval.toFixed(2)}s`],
+    ['cash', `+${game.cashEarned} run · ${armory.cash} bank`],
     ['bullets', String(game.bullets.length)],
     ['gems', String(game.gems.length)],
     ['fps', fps.toFixed(0)],
@@ -310,6 +317,8 @@ function syncUi(game: Game): void {
     kills.parentElement?.classList.add('pop');
   }
   lv.textContent = String(game.level);
+  const cash = hud.querySelector('#cash') as HTMLElement;
+  if (cash.textContent !== String(armory.cash)) cash.textContent = String(armory.cash);
   hpText.textContent = `${Math.max(0, Math.ceil(game.hp))} / ${game.maxHp}`;
   hud.classList.toggle('low', game.hp / game.maxHp < 0.3);
   const coarse = window.matchMedia('(pointer: coarse)').matches;
@@ -387,10 +396,13 @@ function syncUi(game: Game): void {
       cell.append(b, span);
       line.append(cell);
     }
+    const earned = document.createElement('p');
+    earned.className = 'earned';
+    earned.innerHTML = `${perkIcons.coin}<b>+${game.cashEarned}</b> cash${game.cleared ? ' (clear bonus included)' : ''} · ${armory.cash} in the bank · spend it in the Armory`;
     const levels = document.createElement('button');
     levels.type = 'button';
     levels.className = 'btn ghost';
-    levels.innerHTML = `${icon.map}<span>Levels</span>`;
+    levels.innerHTML = `${icon.map}<span>Armory</span>`;
     levels.addEventListener('click', () => levelsBtn.click());
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -418,7 +430,7 @@ function syncUi(game: Game): void {
       });
       actions.append(more);
     }
-    wrap.append(title, line, actions);
+    wrap.append(title, line, earned, actions);
     modal.replaceChildren(wrap);
   }
 }
@@ -507,6 +519,7 @@ async function boot(): Promise<void> {
     hud.hidden = true;
     modal.hidden = true;
     picker.hidden = false;
+    armoryPanel.render();
     levelError.textContent = '';
     let levels: LevelInfo[] = [];
     try {
