@@ -1132,6 +1132,16 @@ input:focus-visible {
   box-shadow: 0 0 0.9em -0.2em var(--toxic-glow);
 }
 
+/* The setting (City, Rural) comes first and reads as the bigger choice. */
+.kinds.sets { margin-bottom: 0.45em; }
+
+.kinds.sets .kind {
+  padding: 0.38em 1.1em;
+  font-size: 1em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .create-row {
   display: flex;
   gap: 0.5em;

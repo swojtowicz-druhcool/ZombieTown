@@ -1,7 +1,7 @@
 // Collision boxes. src imports have no extensions, so bundle first:
 //   npx esbuild scripts/collision-check.ts --bundle --platform=node --format=esm --outfile=dist/collision-check.mjs && node dist/collision-check.mjs
 import { catalog } from '../src/catalog.ts';
-import { collision } from '../src/collision.ts';
+import { collision, collisionKey } from '../src/collision.ts';
 import { fits, indexMap, placementOk } from '../src/mapdata.ts';
 import type { Piece, TownMap } from '../src/types.ts';
 
@@ -55,8 +55,8 @@ check(fits(5.5, 5.5, 0.2, index, 10, 10), 'a piece with no boxes does not block'
 check(!fits(0.1, 5, 0.2, index, 10, 10), 'map edge blocks');
 
 // Hand-drawn boxes win over the default.
-collision.table['vehicles/car_N'] = [{ x0: 0, y0: 0, x1: 2, y1: 2 }];
-collision.table['walls/wall_N'] = [];
+collision.table[collisionKey('vehicles', 'car_N')] = [{ x0: 0, y0: 0, x1: 2, y1: 2 }];
+collision.table[collisionKey('walls', 'wall_N')] = [];
 index = indexMap(map);
 check(!fits(3, 2.3, 0.15, index, 10, 10), 'a drawn box replaces the default');
 check(fits(8.9, 8.5, 0.15, index, 10, 10), 'an empty list means no collision');

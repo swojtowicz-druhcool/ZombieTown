@@ -3,6 +3,7 @@ import { editorDraw, editorToggle, mountEditor } from './editor';
 import { Game, input, preloadUsed, saveDev, STAGE_LEN, STAGES } from './game';
 import { worldToScreen, type View } from './iso';
 import { MAP_KINDS, isMapKind } from './generate';
+import { TILESETS } from './catalog';
 import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, levelTitle, renameLevel, reorderLevels, type LevelInfo } from './levels';
 import { icon, perkIcons } from './icons';
 import { BRANCHES, leadsTo, type Perk } from './perks';
@@ -107,7 +108,8 @@ picker.innerHTML = `
     <form class="panel">
       <h3>${icon.plus} New level</h3>
       <input type="hidden" name="kind" value="town" />
-      <div class="kinds" role="radiogroup" aria-label="Map type"></div>
+      <div class="kinds sets" role="radiogroup" aria-label="Setting"></div>
+      <div class="kinds types" role="radiogroup" aria-label="Map type"></div>
       <div class="create-row">
         <input name="level" placeholder="Name it…" maxlength="40" autocomplete="off" />
         <button type="submit" class="btn primary">Create</button>
@@ -676,29 +678,48 @@ async function boot(): Promise<void> {
     }
   };
 
+  // A new level first picks its setting (the tileset), then a map type built from it.
   const kindSelect = levelForm.elements.namedItem('kind');
-  const kindChips = levelForm.querySelector('.kinds') as HTMLElement;
-  for (const kind of MAP_KINDS) {
+  const setChips = levelForm.querySelector('.kinds.sets') as HTMLElement;
+  const kindChips = levelForm.querySelector('.kinds.types') as HTMLElement;
+  const makeChip = (label: string, onPick: () => void): HTMLButtonElement => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'kind';
     chip.setAttribute('role', 'radio');
-    chip.dataset.kind = kind.id;
-    chip.textContent = kind.label;
-    chip.addEventListener('click', () => {
-      if (kindSelect instanceof HTMLInputElement) kindSelect.value = kind.id;
-      kindChips.querySelectorAll<HTMLElement>('.kind').forEach((other) => {
-        const on = other === chip;
-        other.classList.toggle('on', on);
-        other.setAttribute('aria-checked', String(on));
-      });
+    chip.setAttribute('aria-checked', 'false');
+    chip.textContent = label;
+    chip.addEventListener('click', onPick);
+    return chip;
+  };
+  const markOn = (host: HTMLElement, chip: HTMLElement) => {
+    host.querySelectorAll<HTMLElement>('.kind').forEach((other) => {
+      const on = other === chip;
+      other.classList.toggle('on', on);
+      other.setAttribute('aria-checked', String(on));
     });
-    if (kind.id === 'town') {
-      chip.classList.add('on');
-      chip.setAttribute('aria-checked', 'true');
-    }
-    kindChips.append(chip);
-  }
+  };
+  const showKinds = (tileset: string) => {
+    kindChips.replaceChildren();
+    MAP_KINDS.filter((kind) => kind.tileset === tileset).forEach((kind, i) => {
+      const chip = makeChip(kind.label, () => {
+        if (kindSelect instanceof HTMLInputElement) kindSelect.value = kind.id;
+        markOn(kindChips, chip);
+      });
+      chip.dataset.kind = kind.id;
+      kindChips.append(chip);
+      if (i === 0) chip.click();
+    });
+  };
+  TILESETS.forEach((set, i) => {
+    const chip = makeChip(set.label, () => {
+      markOn(setChips, chip);
+      showKinds(set.id);
+    });
+    chip.dataset.tileset = set.id;
+    setChips.append(chip);
+    if (i === 0) chip.click();
+  });
 
   levelForm.addEventListener('submit', (ev) => {
     ev.preventDefault();

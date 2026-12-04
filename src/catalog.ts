@@ -1,14 +1,27 @@
 import { loadCollision } from './collision';
 import type { Dir, FxDef, Piece, PieceCat } from './types';
 
-/** The tileset maps are built from, under assets/tilesets. */
-export const TILESET = 'zombiecity1';
+/** The tilesets under assets/tilesets. A new level picks one; each map remembers its own. */
+export const TILESETS = [
+  { id: 'zombiecity1', label: 'City', ground: 'Ground A1_N' },
+  { id: 'zombierural1', label: 'Rural', ground: 'Ground G1_N' },
+] as const;
+export type TilesetId = (typeof TILESETS)[number]['id'];
+/** The tileset of maps that don't say. */
+export const DEFAULT_TILESET: TilesetId = 'zombiecity1';
 /** The zombie pack, under assets/characters. */
 export const ZOMBIE_PACK = 'zombiepack1';
 /** The player's sheets, under assets/characters. */
 export const PLAYER = 'player';
+
+export function isTilesetId(value: unknown): value is TilesetId {
+  return TILESETS.some((t) => t.id === value);
+}
+
 /** Ground a cell shows until something is painted on it. */
-export const DEFAULT_GROUND = 'Ground A1_N';
+export function defaultGround(tileset: string = catalog.tileset): string {
+  return TILESETS.find((t) => t.id === tileset)?.ground ?? TILESETS[0].ground;
+}
 
 /** One zombie look: its animation sheets (8 facing rows of `frames` square cells). */
 export interface ZombieLook {
@@ -34,6 +47,8 @@ export interface PlayerLook {
 }
 
 export interface Catalog {
+  /** The tileset the pieces below come from. */
+  tileset: string;
   /** Piece id ("Wall A1_N") to its sprite and collision. */
   pieces: Record<string, Piece>;
   /** Piece names per category, in palette order. */
@@ -44,6 +59,7 @@ export interface Catalog {
 }
 
 export const catalog: Catalog = {
+  tileset: DEFAULT_TILESET,
   pieces: {},
   bases: { ground: [], decals: [], walls: [], details: [], flora: [], props: [], vehicles: [] },
   looks: {},
@@ -80,24 +96,46 @@ async function getJson(url: string): Promise<Record<string, unknown>> {
   return res.json() as Promise<Record<string, unknown>>;
 }
 
+/** Make a tileset manifest the active one: its pieces fill the catalog. */
+export function setTileset(manifest: Record<string, unknown>): void {
+  catalog.tileset = typeof manifest.name === 'string' ? manifest.name : DEFAULT_TILESET;
+  catalog.pieces = (manifest.pieces ?? {}) as Record<string, Piece>;
+  const bases = (manifest.bases ?? {}) as Partial<Record<PieceCat, string[]>>;
+  for (const cat of Object.keys(catalog.bases) as PieceCat[]) catalog.bases[cat] = bases[cat] ?? [];
+}
+
+const tilesetCache = new Map<string, Promise<Record<string, unknown>>>();
+
+/** Load a tileset's manifest once, and make it the active one. */
+export async function useTileset(id: string): Promise<void> {
+  const name = isTilesetId(id) ? id : DEFAULT_TILESET;
+  if (catalog.tileset === name && Object.keys(catalog.pieces).length) return;
+  let manifest = tilesetCache.get(name);
+  if (!manifest) {
+    manifest = getJson(`/assets/tilesets/${name}/tileset.json`);
+    tilesetCache.set(name, manifest);
+  }
+  setTileset(await manifest);
+}
+
 /** Fill the catalog from the manifests scripts/build-assets.mjs writes. */
 export function setManifests(tileset: Record<string, unknown>, zombies: Record<string, unknown>, player?: Record<string, unknown>): void {
-  catalog.pieces = (tileset.pieces ?? {}) as Record<string, Piece>;
-  const bases = (tileset.bases ?? {}) as Partial<Record<PieceCat, string[]>>;
-  for (const cat of Object.keys(catalog.bases) as PieceCat[]) catalog.bases[cat] = bases[cat] ?? [];
+  setTileset(tileset);
   catalog.looks = (zombies.looks ?? {}) as Record<string, ZombieLook>;
   catalog.fx = (zombies.fx ?? {}) as Record<string, FxDef>;
   catalog.player = player?.sheets ? (player as unknown as PlayerLook) : null;
 }
 
 export async function loadCatalog(): Promise<void> {
-  const [tileset, zombies, player] = await Promise.all([
-    getJson(`/assets/tilesets/${TILESET}/tileset.json`),
+  const [zombies, player] = await Promise.all([
     getJson(`/assets/characters/${ZOMBIE_PACK}/zombies.json`),
     getJson(`/assets/characters/${PLAYER}/player.json`).catch(() => undefined),
     loadCollision(),
+    useTileset(DEFAULT_TILESET),
   ]);
-  setManifests(tileset, zombies, player);
+  catalog.looks = (zombies.looks ?? {}) as Record<string, ZombieLook>;
+  catalog.fx = (zombies.fx ?? {}) as Record<string, FxDef>;
+  catalog.player = player?.sheets ? (player as unknown as PlayerLook) : null;
 }
 
 export function pieceId(base: string, dir: Dir): string {
@@ -123,7 +161,7 @@ export function footprintOf(base: string, dir: Dir): [number, number] {
 }
 
 export function tileUrl(file: string): string {
-  return `/assets/tilesets/${TILESET}/${file}`;
+  return encodeURI(`/assets/tilesets/${catalog.tileset}/${file}`);
 }
 
 export function pieceUrl(id: string): string {

@@ -1,4 +1,4 @@
-import { catalog, DEFAULT_GROUND, footprintOf, pieceId, TILESET } from './catalog';
+import { catalog, DEFAULT_TILESET, defaultGround, footprintOf, pieceId } from './catalog';
 import { placedBoxes, type CollisionBox } from './collision';
 import type { Dir, MapObject, ObjCat, TownMap } from './types';
 
@@ -6,8 +6,8 @@ export function cellKey(gx: number, gy: number): string {
   return `${gx},${gy}`;
 }
 
-export function blankMap(cols = 32, rows = 32): TownMap {
-  return { version: 2, tileset: TILESET, cols, rows, ground: {}, decals: [], objects: [] };
+export function blankMap(cols = 32, rows = 32, tileset: string = catalog.tileset): TownMap {
+  return { version: 2, tileset, cols, rows, ground: {}, decals: [], objects: [] };
 }
 
 export function isTownMap(v: unknown): v is TownMap {
@@ -17,7 +17,7 @@ export function isTownMap(v: unknown): v is TownMap {
 }
 
 export function normalizeMap(m: TownMap): TownMap {
-  m.tileset ??= TILESET;
+  m.tileset ??= DEFAULT_TILESET;
   m.ground ??= {};
   m.decals ??= [];
   m.objects ??= [];
@@ -28,12 +28,12 @@ export function normalizeMap(m: TownMap): TownMap {
 
 /** The ground piece id a cell shows. */
 export function groundAt(map: TownMap, x: number, y: number): string {
-  return map.ground[cellKey(x, y)] ?? DEFAULT_GROUND;
+  return map.ground[cellKey(x, y)] ?? defaultGround(map.tileset);
 }
 
 export function setGround(map: TownMap, x: number, y: number, id: string): void {
   if (x < 0 || y < 0 || x >= map.cols || y >= map.rows) return;
-  if (id === DEFAULT_GROUND) delete map.ground[cellKey(x, y)];
+  if (id === defaultGround(map.tileset)) delete map.ground[cellKey(x, y)];
   else map.ground[cellKey(x, y)] = id;
 }
 
