@@ -3,8 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { catalog, pieceId, PLAYER, setManifests, setTileset, TILESETS, ZOMBIE_PACK } from '../src/catalog.ts';
-import { generateMap, MAP_KINDS } from '../src/generate.ts';
-import { fits, groundAt, indexMap, isTownMap, objectId, placementOk } from '../src/mapdata.ts';
+import { DENSITIES, generateMap, MAP_KINDS } from '../src/generate.ts';
+import { fits, groundAt, indexMap, inWater, isTownMap, isWaterGround, objectId, placementOk, resizeMap } from '../src/mapdata.ts';
 import { FlowField } from '../src/pathfind.ts';
 import type { TownMap } from '../src/types.ts';
 
@@ -162,6 +162,56 @@ setTileset(manifests.get('zombiecity1') ?? {});
 const once = generateMap('city', 7);
 check(JSON.stringify(generateMap('city', 7)) === JSON.stringify(once), 'same seed matches');
 check(JSON.stringify(generateMap('city', 8)) !== JSON.stringify(once), 'different seed changes the map');
+
+// ---------- Water ----------
+
+for (const set of TILESETS) {
+  setTileset(manifests.get(set.id) ?? {});
+  const wet = catalog.bases.ground.filter((b) => isWaterGround(pieceId(b, 'N')));
+  check(wet.length > 0, `${set.id}: no water ground tiles`);
+  check(!isWaterGround(set.ground), `${set.id}: the default ground shows water`);
+  const full = wet.filter((b) => (['N', 'E', 'S', 'W'] as const).every((d) => {
+    const w = catalog.pieces[pieceId(b, d)]?.water ?? [];
+    return w.length === 1 && w[0]!.x0 === 0 && w[0]!.y0 === 0 && w[0]!.x1 === 1 && w[0]!.y1 === 1;
+  }));
+  check(full.length > 0, `${set.id}: no tile that is all water`);
+  for (const [id, def] of Object.entries(catalog.pieces)) {
+    if (def.water) check(def.cat === 'ground', `${set.id} ${id}: only ground shows water`);
+    for (const b of def.water ?? []) check(b.x0 >= 0 && b.y0 >= 0 && b.x1 <= 1 && b.y1 <= 1 && b.x0 < b.x1 && b.y0 < b.y1, `${set.id} ${id}: odd water box`);
+  }
+}
+
+// Sizes and density sliders: ponds appear and stay crossable, the size is honoured, zero means none.
+for (const kind of MAP_KINDS) {
+  setTileset(manifests.get(kind.tileset) ?? {});
+  const all = Object.fromEntries(DENSITIES.map((d) => [d.key, d.key === 'water' ? 0.25 : 2])) as Record<string, number>;
+  for (const size of [16, 48]) {
+    const label = `${kind.id} ${size}`;
+    const map = generateMap(kind.id, 5, { size, density: all as never });
+    check(map.cols === size && map.rows === size, `${label}: built ${map.cols}x${map.rows}`);
+    checkMap(label, map);
+    map.objects.forEach((o, i) => check(placementOk(map, o.cat, o.name, o.dir, o.gx, o.gy, i), `${label}: ${objectId(o)} overlaps`));
+    const index = indexMap(map);
+    check(index.water.length > 0, `${label}: no water at 25%`);
+    const start = { gx: size / 2, gy: size / 2 };
+    check(fits(start.gx, start.gy, 0.22, index, size, size) && !inWater(index, start.gx, start.gy), `${label}: the start is blocked or wet`);
+    // Water slows but never blocks: a wet cell is still walkable.
+    let wetOpen = 0;
+    for (const b of index.water) if (fits((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0.22, index, size, size)) wetOpen++;
+    check(wetOpen > index.water.length * 0.8, `${label}: water is blocked`);
+  }
+  const none = Object.fromEntries(DENSITIES.map((d) => [d.key, 0])) as Record<string, number>;
+  const bare = generateMap(kind.id, 5, { density: none as never });
+  check(indexMap(bare).water.length === 0, `${kind.id}: water at 0%`);
+  check(!bare.objects.some((o) => o.cat === 'vehicles'), `${kind.id}: vehicles at 0%`);
+}
+
+// Resizing keeps the map square and drops what no longer fits.
+setTileset(manifests.get('zombiecity1') ?? {});
+const big = generateMap('city', 3);
+resizeMap(big, 20);
+check(big.cols === 20 && big.rows === 20, 'resize to 20');
+checkMap('resized city', big);
 
 if (failed) {
   console.error(`${failed} failures`);

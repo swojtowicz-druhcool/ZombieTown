@@ -359,6 +359,64 @@ function settleWallFacings(pieces, base) {
   });
 }
 
+/** Water is dark teal: clearly more blue and green than red. Asphalt, dirt and grass aren't. */
+function isWater([r, g, b]) {
+  return b >= r + 12 && g >= r + 10;
+}
+
+/** Sub-cells per side when a ground tile's water is mapped out. */
+const WATER_RES = 4;
+
+/**
+ * Where a ground tile shows water, as boxes in cells: its top face is sampled on a
+ * WATER_RES x WATER_RES grid and the wet sub-cells are merged into rectangles.
+ */
+function waterBoxes(png, anchor, fp) {
+  const n = WATER_RES * fp[0];
+  const wet = [];
+  let any = false;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      let hits = 0;
+      let total = 0;
+      for (let sy = 0; sy < 4; sy++) {
+        for (let sx = 0; sx < 4; sx++) {
+          const gx = (x + (sx + 0.5) / 4) / WATER_RES;
+          const gy = (y + (sy + 0.5) / 4) / WATER_RES;
+          const px = Math.floor(anchor[0] + (gx - gy) * (TILE_W / 2));
+          const py = Math.floor(anchor[1] + (gx + gy) * (TILE_H / 2));
+          if (px < 0 || py < 0 || px >= png.width || py >= png.height || png.alpha(px, py) < SOLID) continue;
+          total++;
+          if (isWater(png.rgb(px, py))) hits++;
+        }
+      }
+      const w = total > 0 && hits / total >= 0.5;
+      wet.push(w);
+      any ||= w;
+    }
+  }
+  if (!any) return [];
+  // Greedy: grow each run along x, then down while the whole run stays wet.
+  const used = new Array(n * n).fill(false);
+  const boxes = [];
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (!wet[y * n + x] || used[y * n + x]) continue;
+      let x1 = x;
+      while (x1 + 1 < n && wet[y * n + x1 + 1] && !used[y * n + x1 + 1]) x1++;
+      let y1 = y;
+      const rowOk = (yy) => {
+        for (let xx = x; xx <= x1; xx++) if (!wet[yy * n + xx] || used[yy * n + xx]) return false;
+        return true;
+      };
+      while (y1 + 1 < n && rowOk(y1 + 1)) y1++;
+      for (let yy = y; yy <= y1; yy++) for (let xx = x; xx <= x1; xx++) used[yy * n + xx] = true;
+      boxes.push({ x0: round(x / WATER_RES), y0: round(y / WATER_RES), x1: round((x1 + 1) / WATER_RES), y1: round((y1 + 1) / WATER_RES) });
+    }
+  }
+  return boxes;
+}
+
 const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
 function buildTileset(name) {
@@ -397,6 +455,10 @@ function buildTileset(name) {
     if (shape === 'wall' && boxes.length === 0) boxes = [solidBox(png, anchor, fp)].filter(Boolean);
     const piece = { cat, base, dir: facing, file, size: [png.width, png.height], anchor, footprint: fp, boxes };
     if (cat === 'walls' && fp[0] === 1) piece.edges = edgesOf(boxes);
+    if (cat === 'ground') {
+      const water = waterBoxes(png, anchor, fp);
+      if (water.length) piece.water = water;
+    }
     pieces[id] = piece;
     (bases[cat] ??= []).includes(base) || bases[cat].push(base);
   }

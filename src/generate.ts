@@ -1,8 +1,23 @@
 import { catalog, footprintOf, pieceId, type TilesetId } from './catalog';
 import { blankMap, cellKey, placementOk, setGround, wallEdges } from './mapdata';
-import type { Dir, ObjCat, TownMap } from './types';
+import type { DensityKey, Dir, GenSettings, ObjCat, TownMap } from './types';
 
+/** Cells per side of a new map, and the size the map types' layouts were drawn for. */
 export const MAP_SIZE = 32;
+export const MIN_MAP_SIZE = 16;
+export const MAX_MAP_SIZE = 96;
+
+/** The density sliders, in editor order. Water is a share of the map; the rest scale the map type's usual amount. */
+export const DENSITIES: { key: DensityKey; label: string; max: number; step: number }[] = [
+  { key: 'buildings', label: 'Buildings', max: 3, step: 0.05 },
+  { key: 'barricades', label: 'Barricades', max: 3, step: 0.05 },
+  { key: 'vehicles', label: 'Vehicles', max: 3, step: 0.05 },
+  { key: 'props', label: 'Props', max: 3, step: 0.05 },
+  { key: 'trees', label: 'Trees', max: 3, step: 0.05 },
+  { key: 'plants', label: 'Plants', max: 3, step: 0.05 },
+  { key: 'splats', label: 'Blood', max: 3, step: 0.05 },
+  { key: 'water', label: 'Water', max: 0.4, step: 0.01 },
+];
 
 /** Map types a new level can be, grouped by the tileset they're built from. */
 export const MAP_KINDS = [
@@ -67,6 +82,10 @@ interface Theme {
   trees: number;
   weeds: number;
   splats: number;
+  /** Short fence runs thrown across the way. */
+  barricades: number;
+  /** Share of the map under ponds. */
+  water: number;
   /** Fenced fields: a fence family, how many, and the ground inside. */
   fields?: { fence: string; count: number; soil: string[] };
   /** Big landmarks (silo, water tower) and how many. */
@@ -79,6 +98,8 @@ interface Theme {
 
 const CITY_BASE = {
   roadStyle: 'city' as const,
+  barricades: 4,
+  water: 0,
   floors: ['Ground C1', 'Ground D1', 'Ground A3', 'Ground A4'],
   ivy: /^Flora [DG]\d+$/,
   lamps: true,
@@ -87,6 +108,7 @@ const CITY_BASE = {
 
 const RURAL_BASE = {
   roadStyle: 'country' as const,
+  barricades: 3,
   floors: ['Ground D1', 'Ground D2', 'Ground D3', 'Ground C1'],
   ivy: /^Flora D[1-9]$/,
   lamps: false,
@@ -137,6 +159,7 @@ function themeFor(kind: MapKind): Theme {
         trees: 18,
         weeds: 60,
         splats: 14,
+        water: 0.06,
       };
     case 'farm':
       return {
@@ -151,6 +174,7 @@ function themeFor(kind: MapKind): Theme {
         props: 22,
         trees: 10,
         weeds: 50,
+        water: 0.04,
         fields: { fence: 'Fence A', count: 3, soil: ['Ground E1', 'Ground E2', 'Ground E3', 'Ground C1'] },
         landmarks: { names: ['Silo', 'WaterTower', 'Windmill'], count: 3 },
         rails: 28,
@@ -168,6 +192,7 @@ function themeFor(kind: MapKind): Theme {
         props: 14,
         trees: 34,
         weeds: 70,
+        water: 0.08,
         cliffs: 6,
       };
     default:
@@ -187,11 +212,54 @@ function themeFor(kind: MapKind): Theme {
   }
 }
 
-/** A new map of this type. The catalog must hold the type's tileset (see tilesetOf). */
-export function generateMap(kind: MapKind, seed = 1): TownMap {
-  const map = blankMap(MAP_SIZE, MAP_SIZE, tilesetOf(kind));
+/** The usual settings for a map type: its own amounts of everything, at the standard size. */
+export function defaultSettings(kind: MapKind): GenSettings {
+  const water = themeFor(kind).water;
+  return {
+    kind,
+    size: MAP_SIZE,
+    density: { buildings: 1, barricades: 1, vehicles: 1, props: 1, trees: 1, plants: 1, splats: 1, water },
+  };
+}
+
+export function clampSize(size: number): number {
+  return Math.max(MIN_MAP_SIZE, Math.min(MAX_MAP_SIZE, Math.round(size) || MAP_SIZE));
+}
+
+/**
+ * A new map of this type. The catalog must hold the type's tileset (see tilesetOf).
+ * `opts` changes the size and how much of each thing is placed; left out, the type's usual map.
+ */
+export function generateMap(kind: MapKind, seed = 1, opts: Partial<Omit<GenSettings, 'kind'>> = {}): TownMap {
+  const base = defaultSettings(kind);
+  const size = clampSize(opts.size ?? base.size);
+  const density = { ...base.density, ...opts.density };
+  const map = blankMap(size, size, tilesetOf(kind));
+  map.gen = { kind, size, density };
   const rand = mulberry32(seed);
-  const theme = themeFor(kind);
+  const scale = size / MAP_SIZE;
+  // Counts grow with the map's area, road positions with its side.
+  const area = scale * scale;
+  const count = (n: number, key: DensityKey) => Math.round(n * area * (density[key] ?? 1));
+  const pos = (at: number) => Math.round(at * scale);
+  const def = themeFor(kind);
+  const theme: Theme = {
+    ...def,
+    alongX: def.alongX.map((r) => ({ ...r, at: pos(r.at) })),
+    alongY: def.alongY.map((r) => ({ ...r, at: pos(r.at) })),
+    buildings: count(def.buildings, 'buildings'),
+    cars: count(def.cars, 'vehicles'),
+    props: count(def.props, 'props'),
+    trees: count(def.trees, 'trees'),
+    weeds: count(def.weeds, 'plants'),
+    splats: count(def.splats, 'splats'),
+    barricades: count(def.barricades, 'barricades'),
+    water: Math.max(0, density.water ?? def.water),
+    fields: def.fields && { ...def.fields, count: count(def.fields.count, 'buildings') },
+    landmarks: def.landmarks && { ...def.landmarks, count: count(def.landmarks.count, 'props') },
+    cliffs: def.cliffs && count(def.cliffs, 'barricades'),
+    rails: def.rails && pos(def.rails),
+  };
   const roads = new Set<string>();
   const taken = new Set<string>();
 
@@ -216,20 +284,22 @@ export function generateMap(kind: MapKind, seed = 1): TownMap {
   for (const key of [...alongX, ...alongY]) roads.add(key);
 
   // Keep the middle open: the player starts there.
-  const mid = Math.floor(MAP_SIZE / 2);
+  const mid = Math.floor(size / 2);
   for (let x = mid - 2; x <= mid + 1; x++) for (let y = mid - 2; y <= mid + 1; y++) taken.add(cellKey(x, y));
 
   if (theme.rails) placeRails(map, roads, taken, theme.rails, rand);
+  const wet = placePonds(map, roads, taken, theme.water, rand);
   placeBuildings(map, roads, taken, theme, rand);
   if (theme.fields) placeFields(map, roads, taken, theme.fields, rand);
   if (theme.landmarks) placeScatter(map, roads, taken, 'props', theme.landmarks.names, theme.landmarks.count, rand);
   if (theme.cliffs) placeCliffs(map, roads, taken, theme.cliffs, rand);
+  placeBarricades(map, taken, theme.barricades, rand);
   placeCars(map, roads, taken, theme, rand);
   if (theme.lamps) placeLamps(map, roads, taken, theme, rand);
   placeScatter(map, roads, taken, 'props', catalog.bases.props.filter((b) => /^Object\d+$/.test(b)), theme.props, rand);
   placeScatter(map, roads, taken, 'flora', catalog.bases.flora.filter((b) => theme.treeNames.test(b)), theme.trees, rand);
-  placeScatter(map, roads, taken, 'flora', floraOf(/^Flora [ABE]\d+$/), theme.weeds, rand, true);
-  placeSplats(map, theme, rand);
+  placeScatter(map, roads, taken, 'flora', floraOf(/^Flora [ABE]\d+$/), theme.weeds, rand, wet);
+  placeSplats(map, theme, rand, wet);
   return map;
 }
 
@@ -433,6 +503,87 @@ function placeCliffs(map: TownMap, roads: Set<string>, taken: Set<string>, count
   }
 }
 
+/** How much of a ground tile's top is water, from its N facing. */
+function waterShare(base: string): number {
+  const boxes = catalog.pieces[pieceId(base, 'N')]?.water ?? [];
+  return boxes.reduce((sum, b) => sum + (b.x1 - b.x0) * (b.y1 - b.y0), 0);
+}
+
+/**
+ * Ponds: blobs of water grown cell by cell until `share` of the map is wet. They keep off the
+ * roads and anything already claimed, and are claimed in turn so nothing is built in them.
+ * Returns the wet cells.
+ */
+function placePonds(map: TownMap, roads: Set<string>, taken: Set<string>, share: number, rand: () => number): Set<string> {
+  const wet = new Set<string>();
+  const full = catalog.bases.ground.filter((b) => waterShare(b) >= 0.999);
+  if (share <= 0 || !full.length) return wet;
+  // Tiles that are mostly water with a rock or two, for a little variety mid-pond.
+  const rocky = catalog.bases.ground.filter((b) => {
+    const w = waterShare(b);
+    return w >= 0.7 && w < 0.999;
+  });
+  const target = Math.round(share * map.cols * map.rows);
+  const ok = (x: number, y: number) => free(map, roads, taken, x, y) && !wet.has(cellKey(x, y));
+  for (let pond = 0; pond < 200 && wet.size < target; pond++) {
+    const sx = Math.floor(rand() * map.cols);
+    const sy = Math.floor(rand() * map.rows);
+    if (!ok(sx, sy)) continue;
+    const want = Math.min(target - wet.size, 6 + Math.floor(rand() * 30));
+    const edge = [[sx, sy] as [number, number]];
+    let grown = 0;
+    // Grow from a random cell on the rim each time, so ponds come out round-ish and ragged.
+    for (let guard = 0; guard < want * 12 && grown < want && edge.length; guard++) {
+      const i = Math.floor(rand() * edge.length);
+      const [x, y] = edge[i]!;
+      if (!ok(x, y)) {
+        edge.splice(i, 1);
+        continue;
+      }
+      wet.add(cellKey(x, y));
+      grown++;
+      edge.splice(i, 1);
+      edge.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+  }
+  for (const key of wet) {
+    const [x, y] = key.split(',').map(Number) as [number, number];
+    const name = rocky.length && rand() < 0.08 ? pick(rocky, rand) : pick(full, rand);
+    setGround(map, x, y, pieceId(name, randomDir(rand)));
+    taken.add(key);
+  }
+  return wet;
+}
+
+/**
+ * Barricades: short runs of fence across the way, on open ground or across a road. They
+ * slow a chase down without walling anything in: each run is two to four cells long.
+ */
+function placeBarricades(map: TownMap, taken: Set<string>, count: number, rand: () => number): void {
+  const family = ['Fence B', 'Fence A'].find((f) => wallsFor(f, 'n').length && wallsFor(f, 'w').length);
+  if (!family || count <= 0) return;
+  let placed = 0;
+  for (let attempt = 0; attempt < count * 30 && placed < count; attempt++) {
+    const alongX = rand() < 0.5;
+    const len = 2 + Math.floor(rand() * 3);
+    const x0 = Math.floor(rand() * (map.cols - (alongX ? len : 0)));
+    const y0 = Math.floor(rand() * (map.rows - (alongX ? 0 : len)));
+    const cells = Array.from({ length: len }, (_, i) => (alongX ? [x0 + i, y0] : [x0, y0 + i]) as [number, number]);
+    if (!cells.every(([x, y]) => x < map.cols && y < map.rows && !taken.has(cellKey(x, y)))) continue;
+    // A run along x stands on the cells' north edges, one along y on their west edges.
+    const options = wallsFor(family, alongX ? 'n' : 'w');
+    const main = pick(options, rand);
+    let any = false;
+    for (const [x, y] of cells) {
+      if (addPiece(map, 'walls', rand() < 0.75 ? main : pick(options, rand), x, y)) {
+        taken.add(cellKey(x, y));
+        any = true;
+      }
+    }
+    if (any) placed++;
+  }
+}
+
 /** A railway line down one column, off the roads. The track is flat, so it never blocks; nothing is built on it. */
 function placeRails(map: TownMap, roads: Set<string>, taken: Set<string>, column: number, rand: () => number): void {
   const track = catalog.bases.decals.filter((b) => /^Ground F\d+$/.test(b));
@@ -500,7 +651,8 @@ function placeScatter(
   names: string[],
   count: number,
   rand: () => number,
-  passable = false,
+  /** Set for pieces that don't block, like weeds: they may grow on anything but road and these cells. */
+  passable?: Set<string>,
 ): void {
   if (!names.length) return;
   let placed = 0;
@@ -515,7 +667,8 @@ function placeScatter(
     for (let dx = 0; dx < fw && open; dx++) {
       for (let dy = 0; dy < fh && open; dy++) {
         // Weeds don't block, so they may grow anywhere off the road.
-        const ok = passable ? !roads.has(cellKey(x + dx, y + dy)) : free(map, roads, taken, x + dx, y + dy);
+        const k = cellKey(x + dx, y + dy);
+        const ok = passable ? !roads.has(k) && !passable.has(k) : free(map, roads, taken, x + dx, y + dy);
         if (!ok) open = false;
         cells.push(cellKey(x + dx, y + dy));
       }
@@ -528,16 +681,18 @@ function placeScatter(
   }
 }
 
-function placeSplats(map: TownMap, theme: Theme, rand: () => number): void {
+/** Blood on the ground, but not on the water. */
+function placeSplats(map: TownMap, theme: Theme, rand: () => number, wet: Set<string>): void {
   const names = catalog.bases.decals.filter((b) => /^Splat/.test(b));
   if (!names.length) return;
   for (let i = 0; i < theme.splats; i++) {
-    map.decals.push({
-      name: pick(names, rand),
-      dir: randomDir(rand),
-      gx: Math.round(rand() * (map.cols - 1) * 10) / 10,
-      gy: Math.round(rand() * (map.rows - 1) * 10) / 10,
-    });
+    const name = pick(names, rand);
+    const dir = randomDir(rand);
+    const gx = Math.round(rand() * (map.cols - 1) * 10) / 10;
+    const gy = Math.round(rand() * (map.rows - 1) * 10) / 10;
+    // A splat's canvas covers one cell from its origin; its middle is what shows.
+    if (wet.has(cellKey(Math.floor(gx + 0.5), Math.floor(gy + 0.5)))) continue;
+    map.decals.push({ name, dir, gx, gy });
   }
 }
 

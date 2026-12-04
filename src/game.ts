@@ -1,6 +1,6 @@
 import { catalog, charUrl, loadImage, packUrl, pieceId, pieceUrl, useTileset } from './catalog';
 import { gridToWorld, groundDist, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
-import { emptyIndex, fits, groundAt, inHazard, indexMap, objectId, type MapIndex } from './mapdata';
+import { emptyIndex, fits, groundAt, inHazard, indexMap, inWater, objectId, type MapIndex } from './mapdata';
 import { FlowField } from './pathfind';
 import { rollOffer, type Perk, type Ranks } from './perks';
 import type { Camera, TownMap } from './types';
@@ -219,6 +219,15 @@ const FLOW_EVERY = 0.08;
 const LOS_EVERY = 0.25;
 /** The range ellipse fills this much of the view (its width, or twice its height). */
 const RANGE_FIT = 0.95;
+/** Speed share while wading, and for WET_LINGER seconds after climbing out. Zombies wade at this pace too. */
+const WATER_SLOW = 0.5;
+const WET_LINGER = 2;
+/**
+ * Most a shot strays from its target while the player stands in water, in radians either way.
+ * Dry shots fly true. A walker at half the gun's range spans about ±0.11 rad, so at this
+ * spread close shots still land and shots from mid range on hit about half as often.
+ */
+const WATER_AIM_ERROR = 0.2;
 
 export class Game {
   map: TownMap;
@@ -307,6 +316,8 @@ export class Game {
   sentryCd = 3;
   novaCd = 12;
   windUsed = false;
+  /** Seconds the player stays slowed after leaving water. */
+  wetT = 0;
 
   constructor(map: TownMap) {
     this.map = map;
@@ -330,6 +341,31 @@ export class Game {
     this.flowT = 0;
     this.nudge(this.player, 0.22);
     for (const z of this.zombies) this.nudge(z, z.radius);
+  }
+
+  /** After the map changes size: drop what fell off it and bring the player back on. */
+  fitToMap(): void {
+    const { cols, rows } = this.map;
+    const on = (a: { gx: number; gy: number }) => a.gx >= 0 && a.gy >= 0 && a.gx < cols && a.gy < rows;
+    this.zombies = this.zombies.filter(on);
+    this.gems = this.gems.filter(on);
+    this.pickups = this.pickups.filter(on);
+    this.turrets = this.turrets.filter(on);
+    this.bullets = this.bullets.filter(on);
+    if (this.decoy && !on(this.decoy)) this.decoy = null;
+    if (!on(this.player)) this.centrePlayer();
+  }
+
+  /** Put the player back at the start spot (the middle, or the nearest open place) and look there. */
+  centrePlayer(): void {
+    this.player.gx = this.map.cols / 2;
+    this.player.gy = this.map.rows / 2;
+    this.placePlayer();
+    this.nudge(this.player, 0.22);
+    this.wetT = 0;
+    const p = gridToWorld(this.player.gx, this.player.gy);
+    this.cam.x = p.x;
+    this.cam.y = p.y;
   }
 
   private placePlayer(): void {
@@ -569,7 +605,17 @@ export class Game {
   }
 
   get moveSpeed(): number {
-    return this.speed * (1 + (this.hitrunT > 0 ? 0.2 : 0) + (this.medicT > 0 ? 0.3 : 0));
+    return this.speed * (1 + (this.hitrunT > 0 ? 0.2 : 0) + (this.medicT > 0 ? 0.3 : 0)) * this.waterSlow;
+  }
+
+  /** True while the player's feet are in water. */
+  get wading(): boolean {
+    return inWater(this.index, this.player.gx, this.player.gy);
+  }
+
+  /** Speed share from water: halved while wading and for a moment after. */
+  get waterSlow(): number {
+    return this.wetT > 0 ? WATER_SLOW : 1;
   }
 
   private movePlayer(dt: number): void {
@@ -589,6 +635,7 @@ export class Game {
       throttle = Math.min(1, len);
     }
     this.throttle = throttle;
+    this.wetT = this.wading ? WET_LINGER : Math.max(0, this.wetT - dt);
     if (len) this.lastDir = { x: sx / len, y: sy / len };
 
     this.dashCd = Math.max(0, this.dashCd - dt);
@@ -605,7 +652,7 @@ export class Game {
     if (this.dashT > 0) {
       this.dashT -= dt;
       this.moving = true;
-      const v = BASE_SPEED * 4.5 * dt;
+      const v = BASE_SPEED * 4.5 * this.waterSlow * dt;
       const step = screenDeltaToGrid(this.dashDir.x * v, this.dashDir.y * v);
       this.move(this.player, step.gx, step.gy, 0.22);
       if (this.rank('charge')) {
@@ -681,7 +728,8 @@ export class Game {
         }
       }
       const len = Math.hypot(sx, sy) || 1;
-      const speed = z.speed * (z.slow ? 1 - (z.slowAmt ?? 0) : 1) * ((z.rush ?? 0) > 0 ? 3 : 1);
+      const wade = this.index.water.length && inWater(this.index, z.gx, z.gy) ? WATER_SLOW : 1;
+      const speed = z.speed * (z.slow ? 1 - (z.slowAmt ?? 0) : 1) * ((z.rush ?? 0) > 0 ? 3 : 1) * wade;
       const step = screenDeltaToGrid((sx / len) * speed * dt, (sy / len) * speed * dt);
       this.move(z, step.gx, step.gy, z.radius);
       const touch = screenDist(z.gx, z.gy, this.player.gx, this.player.gy);
@@ -817,7 +865,12 @@ export class Game {
     this.fireCd = this.fireInterval;
     const spread = 0.14;
     const mid = (this.shots - 1) / 2;
-    for (let i = 0; i < this.shots; i++) this.bullets.push(this.makeBullet(this.player, base + (i - mid) * spread));
+    // Footing in water is poor: each bullet strays on its own.
+    const stray = this.wading ? WATER_AIM_ERROR : 0;
+    for (let i = 0; i < this.shots; i++) {
+      const off = stray ? (Math.random() * 2 - 1) * stray : 0;
+      this.bullets.push(this.makeBullet(this.player, base + (i - mid) * spread + off));
+    }
     this.fx.push({
       name: 'muzzle_flash',
       gx: this.player.gx,
@@ -1147,6 +1200,7 @@ export class Game {
     this.sawAngle = 0;
     this.dashT = 0;
     this.dashCd = 0;
+    this.wetT = 0;
     this.hitrunT = 0;
     this.medicT = 0;
     this.stormCd = 8;

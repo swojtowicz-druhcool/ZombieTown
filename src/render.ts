@@ -198,7 +198,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
   }
   batch.push({
     depth: game.player.gx + game.player.gy,
-    draw: (c) => drawPlayer(c, game, screen(game.player.gx, game.player.gy), zoom, now),
+    draw: (c) => {
+      const at = screen(game.player.gx, game.player.gy);
+      if (game.wading) drawRipples(c, at, u, now);
+      drawPlayer(c, game, at, zoom, now);
+    },
   });
 
   batch.sort((a, b) => a.depth - b.depth);
@@ -257,7 +261,22 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
   if (opts.ghost) drawGhost(ctx, opts.ghost, screen, zoom);
 }
 
-/** Solid boxes in red, hazards in orange, the player's radius in blue. */
+/** Rings spreading on the water round someone wading. */
+function drawRipples(ctx: CanvasRenderingContext2D, p: Pt, u: number, now: number): void {
+  ctx.save();
+  ctx.lineWidth = Math.max(1, 1.6 * u);
+  for (let i = 0; i < 3; i++) {
+    const t = ((now / 1100 + i / 3) % 1);
+    const r = (10 + 26 * t) * u;
+    ctx.strokeStyle = `rgba(190,230,235,${0.55 * (1 - t)})`;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r, r / 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Solid boxes in red, hazards in orange, water in blue, the player's radius in light blue. */
 function drawCollision(ctx: CanvasRenderingContext2D, game: Game, screen: (gx: number, gy: number) => Pt, zoom: number): void {
   const quad = (b: { x0: number; y0: number; x1: number; y1: number }) => {
     const pts = [screen(b.x0, b.y0), screen(b.x1, b.y0), screen(b.x1, b.y1), screen(b.x0, b.y1)];
@@ -278,6 +297,14 @@ function drawCollision(ctx: CanvasRenderingContext2D, game: Game, screen: (gx: n
   ctx.strokeStyle = 'rgba(255,170,60,0.95)';
   ctx.setLineDash([5, 4]);
   for (const b of game.index.hazards) {
+    quad(b);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(40,140,255,0.22)';
+  ctx.strokeStyle = 'rgba(80,170,255,0.9)';
+  ctx.setLineDash([3, 3]);
+  for (const b of game.index.water) {
     quad(b);
     ctx.fill();
     ctx.stroke();

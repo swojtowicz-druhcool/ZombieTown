@@ -1765,3 +1765,53 @@ input:focus-visible {
 @keyframes dash-hit {
   from { transform: scale(0.88); background: rgba(166, 255, 61, 0.3); }
 }
+
+/* Map size and the generator's sliders. */
+#editor .ed-size {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  margin-top: 0.55em;
+}
+#editor .ed-size label { font-size: 0.9em; color: var(--muted); }
+#editor .ed-size input,
+#editor .ed-kind select {
+  padding: 0.35em 0.5em;
+  border-radius: 0.5em;
+  border: 1px solid var(--line-2);
+  background: #1a2117;
+  color: inherit;
+  font: inherit;
+  font-size: 0.95em;
+}
+#editor .ed-size input { width: 4.2em; }
+#editor .ed-size span { color: var(--muted); flex: 1; }
+#editor .ed-size button {
+  padding: 0.4em 0.75em;
+  border-radius: 0.5em;
+  border: 1px solid var(--line-2);
+  background: rgba(255, 255, 255, 0.05);
+  font-weight: 600;
+}
+#editor .ed-kind {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+#editor .ed-kind select { flex: 1; }
+#editor #ed-sliders { margin: 0.6em 0; display: grid; gap: 0.3em; }
+#editor .ed-slider {
+  display: grid;
+  grid-template-columns: 5.6em 1fr 5.4em;
+  align-items: center;
+  gap: 0.5em;
+  font-size: 0.88em;
+}
+#editor .ed-slider span { color: var(--muted); }
+#editor .ed-slider input { width: 100%; accent-color: var(--toxic); }
+#editor .ed-slider output { text-align: right; font-variant-numeric: tabular-nums; }
+#editor .row button.regen { color: #0c1407; background: var(--toxic); border-color: var(--toxic); }
+#editor .row button.regen:hover:not(:disabled) { background: var(--toxic); filter: brightness(1.1); }
+#editor .row button.regen:disabled { opacity: 0.5; }

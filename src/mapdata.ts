@@ -48,6 +48,10 @@ export interface MapIndex {
   hazards: CollisionBox[];
   /** Cell key to the indexes of the solid boxes that touch it. */
   buckets: Map<string, number[]>;
+  /** Water boxes in grid space, from the ground tiles. Wading is allowed but slow. */
+  water: CollisionBox[];
+  /** Cell key to the water boxes in that cell. */
+  waterCells: Map<string, CollisionBox[]>;
 }
 
 function bucketBox(buckets: Map<string, number[]>, b: CollisionBox, index: number): void {
@@ -71,11 +75,51 @@ export function indexMap(map: TownMap): MapIndex {
   boxes.forEach((b, i) => {
     if (b.x1 - b.x0 > 0 && b.y1 - b.y0 > 0) bucketBox(buckets, b, i);
   });
-  return { boxes, hazards: [], buckets };
+  const water: CollisionBox[] = [];
+  const waterCells = new Map<string, CollisionBox[]>();
+  for (let x = 0; x < map.cols; x++) {
+    for (let y = 0; y < map.rows; y++) {
+      const wet = catalog.pieces[groundAt(map, x, y)]?.water;
+      if (!wet?.length) continue;
+      const placed = wet.map((b) => ({ x0: x + b.x0, y0: y + b.y0, x1: x + b.x1, y1: y + b.y1 }));
+      water.push(...placed);
+      waterCells.set(cellKey(x, y), placed);
+    }
+  }
+  return { boxes, hazards: [], buckets, water, waterCells };
 }
 
 export function emptyIndex(): MapIndex {
-  return { boxes: [], hazards: [], buckets: new Map() };
+  return { boxes: [], hazards: [], buckets: new Map(), water: [], waterCells: new Map() };
+}
+
+/** True when the grid point stands in water. */
+export function inWater(index: MapIndex, gx: number, gy: number): boolean {
+  const list = index.waterCells.get(cellKey(Math.floor(gx), Math.floor(gy)));
+  return !!list && list.some((b) => gx >= b.x0 && gx < b.x1 && gy >= b.y0 && gy < b.y1);
+}
+
+/** True when a ground piece shows any water. */
+export function isWaterGround(id: string): boolean {
+  return !!catalog.pieces[id]?.water?.length;
+}
+
+/**
+ * Make the map a square of `size` cells a side. Growing adds default ground; shrinking
+ * drops whatever no longer fits.
+ */
+export function resizeMap(map: TownMap, size: number): void {
+  map.cols = size;
+  map.rows = size;
+  for (const key of Object.keys(map.ground)) {
+    const [x, y] = key.split(',').map(Number) as [number, number];
+    if (x >= size || y >= size) delete map.ground[key];
+  }
+  map.objects = map.objects.filter((o) => {
+    const fp = footprintOf(o.name, o.dir);
+    return o.gx + fp[0] <= size && o.gy + fp[1] <= size;
+  });
+  map.decals = map.decals.filter((d) => d.gx < size && d.gy < size);
 }
 
 /** True when the grid point stands in a hazard box. */
@@ -119,11 +163,6 @@ export function footprintCells(name: string, dir: Dir, gx: number, gy: number): 
     for (let y = 0; y < fp[1]; y++) cells.push({ x: gx + x, y: gy + y });
   }
   return cells;
-}
-
-export function growMap(map: TownMap, axis: 'col' | 'row'): void {
-  if (axis === 'col') map.cols += 1;
-  else map.rows += 1;
 }
 
 /** Index of the topmost object of `cat` (any category when left out) covering the cell, or -1. */
