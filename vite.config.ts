@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-import { deleteLevel, isCollisionBody, isMapBody, levelPath, listLevels, orderLevels, readCollision, renameLevel, writeCollision, writeLevel } from './maps-api.mjs';
+import { deleteLevel, isCollisionBody, isDataBody, readData, writeData, isMapBody, levelPath, listLevels, orderLevels, readCollision, renameLevel, writeCollision, writeLevel } from './maps-api.mjs';
 
 const assetRoot = path.resolve('assets');
 
@@ -40,6 +40,34 @@ function devFiles(): Plugin {
         }
       });
       return;
+    }
+    if (pathname === '/__data') {
+      const name = url.searchParams.get('name') ?? '';
+      if (req.method === 'GET') {
+        const data = readData(name);
+        res.statusCode = data ? 200 : 404;
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(JSON.stringify(data));
+        return;
+      }
+      if (req.method === 'POST') {
+        const chunks: Buffer[] = [];
+        req.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+        req.on('end', () => {
+          try {
+            const data: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            if (!isDataBody(name, data)) throw new Error('invalid data');
+            writeData(name, data);
+            res.setHeader('Content-Type', 'application/json');
+            res.end('{"ok":true}');
+          } catch {
+            res.statusCode = 400;
+            res.end('invalid data');
+          }
+        });
+        return;
+      }
     }
     if (pathname === '/__collision' && req.method === 'GET') {
       res.setHeader('Content-Type', 'application/json');
@@ -159,6 +187,7 @@ export default defineConfig({
   plugins: [devFiles()],
   // The tileset is served from /assets. Keep the JS/CSS bundle on another path.
   build: { assetsDir: 'bundle' },
-  server: { port: 5173, strictPort: false },
+  // Saving from the game editor rewrites data/*.json; the page already has the edit, so no reload.
+  server: { port: 5173, strictPort: false, watch: { ignored: ['**/data/**'] } },
   preview: { host: '0.0.0.0', port: Number(process.env.PORT) || 4173 },
 });

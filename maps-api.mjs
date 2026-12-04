@@ -146,3 +146,37 @@ export function writeCollision(data) {
   fs.renameSync(tmp, collisionFile);
   return collisionFile;
 }
+
+// Game definitions (guns, zombies, perks), edited in the game editor.
+const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
+const DATA_NAMES = new Set(['guns', 'zombies', 'perks']);
+
+/** The file of a definition name, or null for a name that isn't one. */
+export function dataPath(name) {
+  return DATA_NAMES.has(name) ? path.join(dataDir, `${name}.json`) : null;
+}
+
+export function readData(name) {
+  const file = dataPath(name);
+  if (!file) return null;
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+export function isDataBody(name, data) {
+  if (!dataPath(name) || !data || typeof data !== 'object' || Array.isArray(data)) return false;
+  return JSON.stringify(data).length < 512 * 1024;
+}
+
+export function writeData(name, data) {
+  const file = dataPath(name);
+  if (!file) throw new Error('bad name');
+  fs.mkdirSync(dataDir, { recursive: true });
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`);
+  fs.renameSync(tmp, file);
+  return file;
+}

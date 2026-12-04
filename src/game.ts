@@ -1,9 +1,10 @@
-import { armory, BOUNTY, CLEAR_BONUS, gunStats, levelOf, saveArmory, type GunId, type GunStats } from './armory';
+import { armory, bounty, clearBonus, gunStats, levelOf, saveArmory, type GunId, type GunStats } from './armory';
+import { defs, type ZombieDef } from './defs';
 import { catalog, charUrl, loadImage, packUrl, pieceId, pieceUrl, useTileset } from './catalog';
 import { gridToWorld, groundDist, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
 import { emptyIndex, fits, groundAt, inHazard, indexMap, inWater, objectId, type MapIndex } from './mapdata';
 import { FlowField } from './pathfind';
-import { rollOffer, type Perk, type Ranks } from './perks';
+import { offerSize, pv, rollOffer, type Perk, type Ranks } from './perks';
 import type { Camera, TownMap } from './types';
 import { loadZoom, saveZoom } from './zoom';
 
@@ -85,19 +86,14 @@ const BURST_EVERY = 20;
 const TRICKLE_CAP = 60;
 /** Every gem is worth this much more xp, so the player levels fast enough to keep up. */
 const GEM_XP = 1.6;
-/** Boss health on top of the normal zombie health scaling, so stage 6 is a real fight. */
-const BOSS_HP = 1.2;
 /** Seconds between boss summons. */
 const SUMMON_EVERY = 5;
-/** From this time (stage 5 on) zombies keep getting tougher, so the last stages stay the hardest. */
-const LATE_START = 240;
-/** Late-game growth: zombie health and bite rise this much per second past LATE_START. */
-const LATE_HP = 1 / 120;
-const LATE_BITE = 1 / 180;
-
-/** How much tougher zombies are past LATE_START (1 before it). */
+/**
+ * How much tougher zombies are past the late start (stage 5 on), so the last stages stay the
+ * hardest; 1 before it. Rates are in data/zombies.json.
+ */
 function lateScale(time: number, perSec: number): number {
-  return 1 + Math.max(0, time - LATE_START) * perSec;
+  return 1 + Math.max(0, time - defs.zombies.scaling.lateStart) * perSec;
 }
 
 export const STAGES: Stage[] = [
@@ -265,8 +261,8 @@ export class Game {
   pickup = 34 * U;
   ranks: Ranks = {};
   /** The gun this run, and its stats with the armory's upgrades. */
-  gun: GunId = 'ar';
-  gs: GunStats = gunStats('ar');
+  gun: GunId = armory.equipped;
+  gs: GunStats = gunStats(armory.equipped);
   /** Cash earned this run; it goes straight into the armory. */
   cashEarned = 0;
   private cashDirty = false;
@@ -486,7 +482,7 @@ export class Game {
         this.enterStage(this.stage + 1);
       } else if (!this.endless) {
         this.cleared = true;
-        this.earn(CLEAR_BONUS);
+        this.earn(clearBonus());
         this.saveCash(true);
         this.time = Math.round(this.time);
         return;
@@ -618,7 +614,7 @@ export class Game {
   }
 
   get moveSpeed(): number {
-    return this.speed * (1 + (this.hitrunT > 0 ? 0.2 : 0) + (this.medicT > 0 ? 0.3 : 0)) * this.waterSlow;
+    return this.speed * (1 + (this.hitrunT > 0 ? pv('hitrun', 'boost') : 0) + (this.medicT > 0 ? pv('medic', 'boost') : 0)) * this.waterSlow;
   }
 
   /** True while the player's feet are in water. */
@@ -656,10 +652,10 @@ export class Game {
     input.dash = false;
     if (wantDash && this.rank('dash') && this.dashCd <= 0 && this.dashT <= 0) {
       this.dashT = 0.16;
-      this.dashCd = this.rank('dash') >= 2 ? 3 : 4;
+      this.dashCd = this.rank('dash') >= 2 ? pv('dash', 'cd2') : pv('dash', 'cd');
       this.dashId += 1;
       this.dashDir = { ...this.lastDir };
-      if (this.rank('ghost')) this.decoy = { gx: this.player.gx, gy: this.player.gy, life: 2 };
+      if (this.rank('ghost')) this.decoy = { gx: this.player.gx, gy: this.player.gy, life: pv('ghost', 'time') };
     }
 
     if (this.dashT > 0) {
@@ -673,10 +669,10 @@ export class Game {
           if (z.hp <= 0 || z.dashHit === this.dashId) continue;
           if (screenDist(z.gx, z.gy, this.player.gx, this.player.gy) > z.hitR + 18 * U) continue;
           z.dashHit = this.dashId;
-          this.damage(z, 3);
+          this.damage(z, pv('charge', 'damage'));
           const dx = z.gx - this.player.gx;
           const dy = z.gy - this.player.gy;
-          this.shove(z, (dx - dy) * HW, (dx + dy) * HH, 50 * U * knock(z));
+          this.shove(z, (dx - dy) * HW, (dx + dy) * HH, pv('charge', 'push') * U * knock(z));
         }
       }
       return;
@@ -752,7 +748,7 @@ export class Game {
           z.swing = ATTACK_S;
           z.attack = Math.floor(Math.random() * Math.max(1, lookOf(z)?.attack.length ?? 1));
         }
-        this.hurtPlayer(z.bite * dt * Math.min(scale, 2.2) * lateScale(this.time, LATE_BITE));
+        this.hurtPlayer(z.bite * dt * Math.min(scale, 2.2) * lateScale(this.time, defs.zombies.scaling.lateBitePerSec));
       }
     }
     this.zombies.push(...summons);
@@ -786,8 +782,8 @@ export class Game {
 
   private hurtPlayer(amount: number): void {
     if (this.dashT > 0 || this.dev.god) return;
-    let dmg = amount * (1 - 0.15 * this.rank('skin'));
-    if (this.moving) dmg *= 1 - 0.1 * this.rank('dodge');
+    let dmg = amount * Math.max(0, 1 - pv('skin', 'less') * this.rank('skin'));
+    if (this.moving) dmg *= Math.max(0, 1 - pv('dodge', 'less') * this.rank('dodge'));
     this.hp -= dmg;
     this.playerHurt = 0.12;
     this.shake = Math.max(this.shake, 3);
@@ -798,11 +794,12 @@ export class Game {
     if (this.hp > 0) return;
     if (this.rank('wind') && !this.windUsed) {
       this.windUsed = true;
-      this.hp = this.maxHp * 0.5;
+      this.hp = this.maxHp * pv('wind', 'hp');
       this.shake = 10;
-      this.ring(this.player, 240, '#4cc9ad', 0.6);
+      const reach = pv('wind', 'radius');
+      this.ring(this.player, reach, '#4cc9ad', 0.6);
       for (const z of this.zombies) {
-        if (screenDist(z.gx, z.gy, this.player.gx, this.player.gy) > 240 * U) continue;
+        if (screenDist(z.gx, z.gy, this.player.gx, this.player.gy) > reach * U) continue;
         const dx = z.gx - this.player.gx;
         const dy = z.gy - this.player.gy;
         this.shove(z, (dx - dy) * HW, (dx + dy) * HH, 140 * U * knock(z));
@@ -846,7 +843,7 @@ export class Game {
   }
 
   private makeBullet(from: Actor, ang: number, kind: Bullet['kind'] = 'shot', life = this.bulletLife): Bullet {
-    const crit = kind === 'shot' && Math.random() < 0.1 * this.rank('crit') + this.gs.crit;
+    const crit = kind === 'shot' && Math.random() < pv('crit', 'chance') * this.rank('crit') + this.gs.crit;
     const speed = BULLET_SPEED * this.gs.speed;
     const vel = screenDeltaToGrid(Math.cos(ang) * speed, Math.sin(ang) * speed);
     const nose = screenDeltaToGrid(Math.cos(ang) * 18 * U, Math.sin(ang) * 18 * U);
@@ -860,8 +857,8 @@ export class Game {
       damage: this.bulletDamage * this.gs.damage * (crit ? 2 : 1),
       kind,
       crit,
-      pierce: kind === 'shot' ? this.rank('pierce') + this.gs.pierce : 0,
-      bounces: kind === 'shot' ? this.rank('rico') : 0,
+      pierce: kind === 'shot' ? pv('pierce', 'per') * this.rank('pierce') + this.gs.pierce : 0,
+      bounces: kind === 'shot' ? pv('rico', 'per') * this.rank('rico') : 0,
       hits: [],
     };
   }
@@ -899,7 +896,7 @@ export class Game {
   }
 
   private tickPerks(dt: number): void {
-    if (this.rank('regen')) this.hp = Math.min(this.maxHp, this.hp + 2 * this.rank('regen') * dt);
+    if (this.rank('regen')) this.hp = Math.min(this.maxHp, this.hp + pv('regen', 'perSec') * this.rank('regen') * dt);
     this.hitrunT = Math.max(0, this.hitrunT - dt);
     this.medicT = Math.max(0, this.medicT - dt);
     if (this.decoy) {
@@ -908,14 +905,14 @@ export class Game {
     }
 
     if (this.rank('orbit')) {
-      this.sawAngle += 3.2 * dt;
+      this.sawAngle += pv('orbit', 'spin') * dt;
       for (const z of this.zombies) z.sawCd = Math.max(0, (z.sawCd ?? 0) - dt);
       for (const blade of this.blades()) {
         for (const z of this.zombies) {
           if (z.hp <= 0 || (z.sawCd ?? 0) > 0) continue;
           if (screenDist(blade.gx, blade.gy, z.gx, z.gy) > z.hitR + 10 * U) continue;
           z.sawCd = 0.35;
-          this.damage(z, 2.5 * (1 + this.bulletDamage));
+          this.damage(z, pv('orbit', 'damage') * (1 + this.bulletDamage));
         }
       }
     }
@@ -923,8 +920,9 @@ export class Game {
     if (this.rank('storm')) {
       this.stormCd -= dt;
       if (this.stormCd <= 0) {
-        this.stormCd = 8;
-        for (let i = 0; i < 16; i++) this.bullets.push(this.makeBullet(this.player, (i / 16) * Math.PI * 2));
+        this.stormCd = pv('storm', 'every');
+        const n = Math.max(1, Math.round(pv('storm', 'bullets')));
+        for (let i = 0; i < n; i++) this.bullets.push(this.makeBullet(this.player, (i / n) * Math.PI * 2));
         this.ring(this.player, 90, '#ff9a3c', 0.3);
       }
     }
@@ -932,8 +930,8 @@ export class Game {
     if (this.rank('sentry')) {
       this.sentryCd -= dt;
       if (this.sentryCd <= 0) {
-        this.sentryCd = 20;
-        this.turrets.push({ gx: this.player.gx, gy: this.player.gy, life: this.rank('sentry') >= 2 ? 12 : 8, cd: 0.3, aim: 0 });
+        this.sentryCd = pv('sentry', 'every');
+        this.turrets.push({ gx: this.player.gx, gy: this.player.gy, life: this.rank('sentry') >= 2 ? pv('sentry', 'life2') : pv('sentry', 'life'), cd: 0.3, aim: 0 });
       }
     }
     for (const t of this.turrets) {
@@ -943,7 +941,7 @@ export class Game {
       if (!z) continue;
       t.aim = this.angleTo(t, z);
       if (t.cd <= 0) {
-        t.cd = 0.5;
+        t.cd = pv('sentry', 'fire');
         this.bullets.push(this.makeBullet(t, t.aim));
       }
     }
@@ -952,12 +950,13 @@ export class Game {
     if (this.rank('nova')) {
       this.novaCd -= dt;
       if (this.novaCd <= 0) {
-        this.novaCd = 12;
-        this.ring(this.player, 600, '#9fd8ff', 0.7);
+        this.novaCd = pv('nova', 'every');
+        const reach = pv('nova', 'radius');
+        this.ring(this.player, reach, '#9fd8ff', 0.7);
         for (const z of this.zombies) {
-          if (screenDist(z.gx, z.gy, this.player.gx, this.player.gy) > 600 * U) continue;
-          z.slow = 2;
-          z.slowAmt = Math.max(z.slowAmt ?? 0, 0.5);
+          if (screenDist(z.gx, z.gy, this.player.gx, this.player.gy) > reach * U) continue;
+          z.slow = pv('nova', 'time');
+          z.slowAmt = Math.max(z.slowAmt ?? 0, pv('nova', 'slow'));
         }
       }
     }
@@ -969,7 +968,8 @@ export class Game {
     const out: Actor[] = [];
     for (let i = 0; i < n; i++) {
       const a = this.sawAngle + (i / n) * Math.PI * 2;
-      const d = screenDeltaToGrid(Math.cos(a) * 62 * U, Math.sin(a) * 62 * U * 0.55);
+      const r = pv('orbit', 'radius') * U;
+      const d = screenDeltaToGrid(Math.cos(a) * r, Math.sin(a) * r * 0.55);
       out.push({ gx: this.player.gx + d.gx, gy: this.player.gy + d.gy });
     }
     return out;
@@ -1001,25 +1001,26 @@ export class Game {
     if (b.kind === 'shot') {
       const frost = this.rank('frost');
       if (frost) {
-        z.slow = 1.5;
-        z.slowAmt = Math.max(z.slowAmt ?? 0, frost >= 2 ? 0.5 : 0.3);
+        z.slow = pv('frost', 'time');
+        z.slowAmt = Math.max(z.slowAmt ?? 0, frost >= 2 ? pv('frost', 'slow2') : pv('frost', 'slow'));
       }
-      const push = 14 * this.rank('stop') + this.gs.push;
+      const push = pv('stop', 'push') * this.rank('stop') + this.gs.push;
       if (push && z.hp > 0) {
         this.shove(z, (b.vx - b.vy) * HW, (b.vx + b.vy) * HH, push * U * knock(z));
       }
       const blast = this.rank('explode');
-      if (blast) this.explode(z, b.damage / 3, blast >= 2 ? 80 : 55);
+      if (blast) this.explode(z, b.damage * pv('explode', 'share'), blast >= 2 ? pv('explode', 'radius2') : pv('explode', 'radius'));
       if (b.crit && wasSlow && this.rank('shatter')) {
-        for (let i = 0; i < 6; i++) {
-          const shard = this.makeBullet(z, (i / 6) * Math.PI * 2 + Math.random() * 0.5, 'shard', 0.28);
+        const n = Math.max(1, Math.round(pv('shatter', 'shards')));
+        for (let i = 0; i < n; i++) {
+          const shard = this.makeBullet(z, (i / n) * Math.PI * 2 + Math.random() * 0.5, 'shard', 0.28);
           shard.hits.push(z);
           this.bullets.push(shard);
         }
         this.ring(z, 50, '#9fd8ff', 0.3);
       }
     }
-    if (this.rank('exec') && z.kind !== 'boss' && z.hp > 0 && z.hp < z.maxHp * 0.15) {
+    if (this.rank('exec') && z.kind !== 'boss' && z.hp > 0 && z.hp < z.maxHp * pv('exec', 'below')) {
       z.executed = true;
       this.damage(z, z.hp + 1);
     }
@@ -1028,7 +1029,7 @@ export class Game {
       b.pierce -= 1;
     } else if (b.bounces > 0) {
       b.bounces -= 1;
-      const next = this.nearest(z, 260 * U, b.hits);
+      const next = this.nearest(z, pv('rico', 'reach') * U, b.hits);
       if (!next) {
         b.life = 0;
         return;
@@ -1069,20 +1070,20 @@ export class Game {
     this.kills += 1;
     this.stageKills += 1;
     const brute = heavy(z);
-    this.earn(BOUNTY[z.kind] ?? 1);
-    const value = z.kind === 'boss' ? 60 : z.kind === 'elite' ? 15 : z.kind === 'brute' ? 3 : 1;
+    this.earn(bounty(z.kind));
+    const value = zdef(z.kind).xp;
     this.gems.push({ gx: z.gx, gy: z.gy, value: z.executed ? value * 2 : value, gold: value >= 15 });
     if (z.kind === 'elite' || z.kind === 'boss') {
       this.pickups.push({ gx: z.gx - 0.3, gy: z.gy + 0.2, heal: 40 });
       this.ring(z, z.kind === 'boss' ? 320 : 160, '#ffcc2e', 0.6);
       this.shake = z.kind === 'boss' ? 14 : 9;
     }
-    if (this.rank('jackpot') && Math.random() < 0.05) this.gems.push({ gx: z.gx - 0.2, gy: z.gy, value: 10, gold: true });
-    if (Math.random() < 0.07 + 0.04 * this.rank('lucky')) {
-      this.pickups.push({ gx: z.gx + 0.2, gy: z.gy, heal: this.rank('medic') ? 40 : 25 });
+    if (this.rank('jackpot') && Math.random() < pv('jackpot', 'chance')) this.gems.push({ gx: z.gx - 0.2, gy: z.gy, value: pv('jackpot', 'value'), gold: true });
+    if (Math.random() < 0.07 + pv('lucky', 'more') * this.rank('lucky')) {
+      this.pickups.push({ gx: z.gx + 0.2, gy: z.gy, heal: this.rank('medic') ? pv('medic', 'heal') : 25 });
     }
-    if (this.rank('leech')) this.hp = Math.min(this.maxHp, this.hp + 2 * this.rank('leech'));
-    if (this.rank('hitrun')) this.hitrunT = this.rank('hitrun') >= 2 ? 2.5 : 1.5;
+    if (this.rank('leech')) this.hp = Math.min(this.maxHp, this.hp + pv('leech', 'heal') * this.rank('leech'));
+    if (this.rank('hitrun')) this.hitrunT = this.rank('hitrun') >= 2 ? pv('hitrun', 'time2') : pv('hitrun', 'time');
     const look = lookOf(z);
     const splash = splashFor(z);
     if (splash) {
@@ -1096,7 +1097,7 @@ export class Game {
   }
 
   private updateDrops(dt: number): void {
-    const xpMul = GEM_XP * (1 + 0.15 * this.rank('xp')) * this.dev.xpMul;
+    const xpMul = GEM_XP * (1 + pv('xp', 'more') * this.rank('xp')) * this.dev.xpMul;
     this.gems = this.gems.filter((g) => {
       const d = screenDist(g.gx, g.gy, this.player.gx, this.player.gy);
       if (d < this.pickup) {
@@ -1119,7 +1120,7 @@ export class Game {
     for (const p of this.pickups) {
       if (screenDist(p.gx, p.gy, this.player.gx, this.player.gy) < 30 * U) {
         this.hp = Math.min(this.maxHp, this.hp + p.heal);
-        if (this.rank('medic')) this.medicT = 3;
+        if (this.rank('medic')) this.medicT = pv('medic', 'time');
         p.heal = -1;
       }
     }
@@ -1133,7 +1134,7 @@ export class Game {
       this.xp -= this.xpNext;
       this.level += 1;
       this.xpNext = 4 + this.level * 3;
-      this.offer = rollOffer(this.ranks, this.level, this.rank('options') ? 4 : 3);
+      this.offer = rollOffer(this.ranks, this.level, offerSize(this.ranks));
       this.offerId += 1;
     }
   }
@@ -1219,9 +1220,9 @@ export class Game {
     this.wetT = 0;
     this.hitrunT = 0;
     this.medicT = 0;
-    this.stormCd = 8;
+    this.stormCd = pv('storm', 'every');
     this.sentryCd = 3;
-    this.novaCd = 12;
+    this.novaCd = pv('nova', 'every');
     this.windUsed = false;
     this.over = false;
     this.offer = null;
@@ -1281,22 +1282,32 @@ export class Game {
   /** Perks that change a stat directly; the rest are read from `ranks` where they act. */
   private applyPerk(id: string): void {
     switch (id) {
-      case 'damage': this.bulletDamage += 1; break;
-      case 'rate': this.fireInterval *= 0.84; break;
-      case 'speed': this.speed *= 1.12; break;
-      case 'hp': this.maxHp += 30; this.hp = Math.min(this.maxHp, this.hp + 30); break;
-      case 'spread': this.shots = Math.min(this.gs.pellets + 5, this.shots + 1); break;
-      case 'range': this.range *= 1.25; break;
-      case 'magnet': this.magnet += 50; this.pickup += 8; break;
-      case 'vital': this.hp = Math.min(this.maxHp, this.hp + 35); break;
+      case 'damage': this.bulletDamage += pv('damage', 'add'); break;
+      case 'rate': this.fireInterval *= Math.max(0.05, 1 - pv('rate', 'faster')); break;
+      case 'speed': this.speed *= 1 + pv('speed', 'more'); break;
+      case 'hp': this.maxHp += pv('hp', 'max'); this.hp = Math.min(this.maxHp, this.hp + pv('hp', 'heal')); break;
+      case 'spread': this.shots = Math.min(this.gs.pellets + 5, this.shots + Math.max(1, Math.round(pv('spread', 'add')))); break;
+      case 'range': this.range *= 1 + pv('range', 'more'); break;
+      case 'magnet': this.magnet += pv('magnet', 'reach'); this.pickup += pv('magnet', 'grab'); break;
+      case 'vital': this.hp = Math.min(this.maxHp, this.hp + pv('vital', 'heal')); break;
     }
   }
 }
 
+/** A zombie kind's definition, from data/zombies.json. */
+function zdef(kind: Zombie['kind']): ZombieDef {
+  return defs.zombies.kinds.find((k) => k.id === kind) ?? defs.zombies.kinds[0]!;
+}
+
+/** A steady-spawn kind: each kind past its start time takes its share of the roll; walkers get the rest. */
 function pickKind(time: number): Zombie['kind'] {
   const r = Math.random();
-  if (time > 50 && r < 0.18) return 'brute';
-  if (time > 25 && r < 0.45) return 'runner';
+  let acc = 0;
+  for (const k of defs.zombies.kinds) {
+    if (!k.trickle || time <= k.trickle.after) continue;
+    acc += k.trickle.share;
+    if (r < acc) return k.id;
+  }
   return 'walker';
 }
 
@@ -1305,38 +1316,33 @@ function zombieSpec(kind: Zombie['kind'], time: number): Omit<Zombie, 'gx' | 'gy
 }
 
 function baseSpec(kind: Zombie['kind'], time: number): Omit<Zombie, 'gx' | 'gy' | 'phase'> {
-  // Health grows with time; x0.75 keeps the early game winnable.
-  const hpScale = 0.75 * (1 + time / 90) * lateScale(time, LATE_HP);
-  if (kind === 'runner') {
-    return { kind, hp: 2 * hpScale, maxHp: 2 * hpScale, speed: 145 * U, radius: 0.18, hitR: 16 * U, color: '#b7c46a', skin: '#d7d39a', scale: 0.85, hit: 0, bite: 8 };
-  }
-  if (kind === 'brute') {
-    return { kind, hp: 12 * hpScale, maxHp: 12 * hpScale, speed: 58 * U, radius: 0.32, hitR: 26 * U, color: '#3f5c45', skin: '#8d9a78', scale: 1.35, hit: 0, bite: 14 };
-  }
-  if (kind === 'elite') {
-    return { kind, hp: 70 * hpScale, maxHp: 70 * hpScale, speed: 92 * U, radius: 0.32, hitR: 30 * U, color: '#5b3570', skin: '#c9a7d6', scale: 1.7, hit: 0, bite: 22, abilityCd: 3 };
-  }
-  if (kind === 'boss') {
-    return { kind, hp: 420 * BOSS_HP * hpScale, maxHp: 420 * BOSS_HP * hpScale, speed: 75 * U, radius: 0.45, hitR: 46 * U, color: '#6e231d', skin: '#d79a8a', scale: 2.6, hit: 0, bite: 35, abilityCd: 4 };
-  }
-  return { kind, hp: 3 * hpScale, maxHp: 3 * hpScale, speed: 78 * U, radius: 0.22, hitR: 18 * U, color: '#6d8f5e', skin: '#c5c09a', scale: 1, hit: 0, bite: 8 };
+  const sc = defs.zombies.scaling;
+  const d = zdef(kind);
+  // Health grows with time; hpBase below 1 keeps the early game winnable.
+  const hp = d.hp * sc.hpBase * (1 + time / sc.hpDoubleSecs) * lateScale(time, sc.lateHpPerSec) * (kind === 'boss' ? sc.bossHp : 1);
+  const spec: Omit<Zombie, 'gx' | 'gy' | 'phase'> = {
+    kind, hp, maxHp: hp, speed: d.speed * U, radius: d.radius, hitR: d.hitR * U, color: d.color, skin: d.skin, scale: d.scale, hit: 0, bite: d.bite,
+  };
+  if (d.abilityCd !== undefined) spec.abilityCd = d.abilityCd;
+  return spec;
 }
 
-/** Zombie pack looks each kind is drawn from, by folder name. */
-const LOOK_POOLS: Record<Zombie['kind'], RegExp> = {
-  walker: /^Zombie(Male|Female|Cop|Soldier|General)\d+$/,
-  runner: /^ZombieRadioactive\d+$/,
-  brute: /^ZombieHulk\d+$/,
-  elite: /^ZombieMonster\d+$/,
-  boss: /^ZombieHulk\d+$/,
-};
+/** Zombie pack looks each kind is drawn from, by folder name; patterns are in data/zombies.json. */
+function lookPool(kind: Zombie['kind']): RegExp {
+  try {
+    return new RegExp(zdef(kind).looks);
+  } catch {
+    return /^$/;
+  }
+}
 
 /** How many walker looks one level uses, so a run only loads a handful of sheets. */
 const WALKER_LOOKS = 8;
 let walkerRoster: string[] = [];
 
 function looksFor(kind: Zombie['kind']): string[] {
-  const all = Object.keys(catalog.looks).filter((name) => LOOK_POOLS[kind].test(name));
+  const pool = lookPool(kind);
+  const all = Object.keys(catalog.looks).filter((name) => pool.test(name));
   return all.length ? all : Object.keys(catalog.looks);
 }
 

@@ -1,0 +1,97 @@
+{
+  "_note": "Stats per gun before upgrades. interval is seconds between shots; range and speed are shares of the base; fan and jitter are radians. special: the gun's own upgrade adds `per` to `stat` each level.",
+  "upgrades": {
+    "max": 5,
+    "costs": [
+      60,
+      120,
+      200,
+      320,
+      480
+    ],
+    "paidScale": 1.25,
+    "damagePer": 0.2,
+    "ratePer": 0.1
+  },
+  "clearBonus": 250,
+  "guns": [
+    {
+      "id": "ar",
+      "name": "Assault rifle",
+      "blurb": "Fast and steady. Sprays a crowd down.",
+      "price": 0,
+      "icon": "",
+      "stats": {
+        "damage": 0.5,
+        "interval": 0.2,
+        "pellets": 1,
+        "fan": 0,
+        "jitter": 0.04,
+        "range": 1,
+        "speed": 1,
+        "pierce": 0,
+        "crit": 0,
+        "push": 0,
+        "kick": 0
+      },
+      "special": {
+        "name": "Hot rounds",
+        "desc": "+6% crit chance",
+        "stat": "crit",
+        "per": 0.06
+      }
+    },
+    {
+      "id": "shotgun",
+      "name": "Shotgun",
+      "blurb": "Short reach, a wall of pellets, knocks them back.",
+      "price": 400,
+      "icon": "",
+      "stats": {
+        "damage": 0.8,
+        "interval": 0.68,
+        "pellets": 5,
+        "fan": 0.5,
+        "jitter": 0.05,
+        "range": 0.85,
+        "speed": 0.9,
+        "pierce": 0,
+        "crit": 0,
+        "push": 6,
+        "kick": 3
+      },
+      "special": {
+        "name": "Buckshot",
+        "desc": "+1 pellet per shot",
+        "stat": "pellets",
+        "per": 1
+      }
+    },
+    {
+      "id": "sniper",
+      "name": "Sniper rifle",
+      "blurb": "Slow, long reach, one shot goes through a line of them.",
+      "price": 650,
+      "icon": "",
+      "stats": {
+        "damage": 3.5,
+        "interval": 0.85,
+        "pellets": 1,
+        "fan": 0,
+        "jitter": 0,
+        "range": 1.35,
+        "speed": 1.6,
+        "pierce": 3,
+        "crit": 0.1,
+        "push": 4,
+        "kick": 2
+      },
+      "special": {
+        "name": "Penetrator",
+        "desc": "Shots pass through 1 more zombie",
+        "stat": "pierce",
+        "per": 1
+      }
+    }
+  ]
+}

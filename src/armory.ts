@@ -1,34 +1,11 @@
 // The armory: cash earned from kills, the guns it buys, and their upgrades. It lasts between
-// runs (saved in localStorage); perks taken during a run stack on top of the gun.
+// runs (saved in localStorage); perks taken during a run stack on top of the gun. The guns
+// themselves are data (data/guns.json, edited in the game editor).
+import { defs, onDefs, type GunDef, type GunStats } from './defs';
 
-export type GunId = 'ar' | 'shotgun' | 'sniper';
+export type { GunStats } from './defs';
+export type GunId = string;
 export type UpgradeId = 'damage' | 'rate' | 'special';
-
-/** What one shot of a gun does, before perks. */
-export interface GunStats {
-  /** Damage of each bullet. */
-  damage: number;
-  /** Seconds between shots. */
-  interval: number;
-  /** Bullets per shot. */
-  pellets: number;
-  /** Angle the pellets fan across, in radians. */
-  fan: number;
-  /** Random stray of each bullet either way, in radians. */
-  jitter: number;
-  /** Auto-aim range, as a share of the base range. */
-  range: number;
-  /** Bullet speed, as a share of the base speed. */
-  speed: number;
-  /** Zombies a bullet passes through. */
-  pierce: number;
-  /** Chance for a double-damage hit. */
-  crit: number;
-  /** Knockback per hit, in screen pixels at zoom 1. */
-  push: number;
-  /** Screen shake per shot. */
-  kick: number;
-}
 
 export interface Upgrade {
   id: UpgradeId;
@@ -37,79 +14,62 @@ export interface Upgrade {
   desc: string;
 }
 
-export interface Gun {
-  id: GunId;
-  name: string;
-  blurb: string;
-  /** Cash to buy; 0 for the gun you start with. */
-  price: number;
-  base: GunStats;
-  /** The gun's own upgrade (the other two are damage and fire rate). */
-  special: Upgrade & { apply: (s: GunStats, level: number) => void };
+/** Every gun, in armory order. */
+export function guns(): GunDef[] {
+  return defs.guns.guns;
 }
 
-export const MAX_UPGRADE = 5;
-
-export const GUNS: Gun[] = [
-  {
-    id: 'ar',
-    name: 'Assault rifle',
-    blurb: 'Fast and steady. Sprays a crowd down.',
-    price: 0,
-    base: { damage: 0.5, interval: 0.2, pellets: 1, fan: 0, jitter: 0.04, range: 1, speed: 1, pierce: 0, crit: 0, push: 0, kick: 0 },
-    special: { id: 'special', name: 'Hot rounds', desc: '+6% crit chance', apply: (s, l) => { s.crit += 0.06 * l; } },
-  },
-  {
-    id: 'shotgun',
-    name: 'Shotgun',
-    blurb: 'Short reach, a wall of pellets, knocks them back.',
-    price: 400,
-    base: { damage: 0.8, interval: 0.68, pellets: 5, fan: 0.5, jitter: 0.05, range: 0.85, speed: 0.9, pierce: 0, crit: 0, push: 6, kick: 3 },
-    special: { id: 'special', name: 'Buckshot', desc: '+1 pellet per shot', apply: (s, l) => { s.pellets += l; } },
-  },
-  {
-    id: 'sniper',
-    name: 'Sniper rifle',
-    blurb: 'Slow, long reach, one shot goes through a line of them.',
-    price: 650,
-    base: { damage: 3.5, interval: 0.85, pellets: 1, fan: 0, jitter: 0, range: 1.35, speed: 1.6, pierce: 3, crit: 0.1, push: 4, kick: 2 },
-    special: { id: 'special', name: 'Penetrator', desc: 'Shots pass through 1 more zombie', apply: (s, l) => { s.pierce += l; } },
-  },
-];
-
-export const GUN: Record<GunId, Gun> = Object.fromEntries(GUNS.map((g) => [g.id, g])) as Record<GunId, Gun>;
-
-export const UPGRADES: Upgrade[] = [
-  { id: 'damage', name: 'Damage', desc: '+20% damage' },
-  { id: 'rate', name: 'Fire rate', desc: 'Shoot 10% faster' },
-  { id: 'special', name: '', desc: '' },
-];
-
-/** The upgrades of a gun, with its own special filled in. */
-export function upgradesOf(gun: Gun): Upgrade[] {
-  return UPGRADES.map((u) => (u.id === 'special' ? gun.special : u));
+/** A gun by id; an unknown id falls back to the first free gun. */
+export function gunDef(id: GunId): GunDef {
+  return guns().find((g) => g.id === id) ?? starterGun();
 }
 
-/** Cash for the next level of an upgrade, from `level` to `level + 1`. */
-export function upgradeCost(gun: Gun, level: number): number {
-  const scale = gun.price ? 1.25 : 1;
-  return Math.round(([60, 120, 200, 320, 480][level] ?? Infinity) * scale);
+export function starterGun(): GunDef {
+  return guns().find((g) => g.price === 0) ?? guns()[0]!;
+}
+
+export function maxUpgrade(): number {
+  return defs.guns.upgrades.max;
+}
+
+/** The three upgrades of a gun, with its own special filled in. */
+export function upgradesOf(gun: GunDef): Upgrade[] {
+  const u = defs.guns.upgrades;
+  return [
+    { id: 'damage', name: 'Damage', desc: `+${Math.round(u.damagePer * 100)}% damage` },
+    { id: 'rate', name: 'Fire rate', desc: `Shoot ${Math.round(u.ratePer * 100)}% faster` },
+    { id: 'special', name: gun.special.name, desc: gun.special.desc },
+  ];
+}
+
+/** Cash for the next level of an upgrade, from `level` to `level + 1`; Infinity past the max. */
+export function upgradeCost(gun: GunDef, level: number): number {
+  const u = defs.guns.upgrades;
+  if (level >= u.max) return Infinity;
+  const base = u.costs[level] ?? u.costs[u.costs.length - 1] ?? Infinity;
+  return Math.round(base * (gun.price ? u.paidScale : 1));
 }
 
 /** A gun's stats with its upgrade levels applied. */
 export function gunStats(id: GunId, levels: Partial<Record<UpgradeId, number>> = {}): GunStats {
-  const gun = GUN[id];
-  const s = { ...gun.base };
-  s.damage *= 1 + 0.2 * (levels.damage ?? 0);
-  s.interval /= 1 + 0.1 * (levels.rate ?? 0);
-  gun.special.apply(s, levels.special ?? 0);
+  const gun = gunDef(id);
+  const u = defs.guns.upgrades;
+  const s = { ...gun.stats };
+  s.damage *= 1 + u.damagePer * (levels.damage ?? 0);
+  s.interval /= 1 + u.ratePer * (levels.rate ?? 0);
+  s[gun.special.stat] += gun.special.per * (levels.special ?? 0);
   return s;
 }
 
 /** Cash a kill pays, by zombie kind. */
-export const BOUNTY: Record<string, number> = { walker: 1, runner: 1, brute: 4, elite: 20, boss: 75 };
+export function bounty(kind: string): number {
+  return defs.zombies.kinds.find((k) => k.id === kind)?.bounty ?? 1;
+}
+
 /** Cash for clearing a level's last stage. */
-export const CLEAR_BONUS = 250;
+export function clearBonus(): number {
+  return defs.guns.clearBonus;
+}
 
 export interface Armory {
   cash: number;
@@ -120,29 +80,38 @@ export interface Armory {
 
 const KEY = 'zombietown-armory';
 
-const fresh = (): Armory => ({ cash: 0, owned: ['ar'], equipped: 'ar', levels: {} });
+export function freshArmory(): Armory {
+  const start = starterGun().id;
+  return { cash: 0, owned: guns().filter((g) => g.price === 0).map((g) => g.id), equipped: start, levels: {} };
+}
 
-const isGun = (v: unknown): v is GunId => typeof v === 'string' && v in GUN;
+/** Drop guns that no longer exist, give free guns, and keep the equipped one owned. */
+export function tidyArmory(a: Armory): void {
+  const known = new Set(guns().map((g) => g.id));
+  const free = guns().filter((g) => g.price === 0).map((g) => g.id);
+  a.owned = [...new Set([...free, ...a.owned.filter((id) => known.has(id))])];
+  if (!a.owned.includes(a.equipped)) a.equipped = starterGun().id;
+}
 
 export function loadArmory(): Armory {
-  const out = fresh();
+  const out = freshArmory();
   if (typeof localStorage === 'undefined') return out;
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Armory> | null;
     if (!raw) return out;
     out.cash = Math.max(0, Math.floor(Number(raw.cash) || 0));
-    if (Array.isArray(raw.owned)) out.owned = [...new Set(['ar' as GunId, ...raw.owned.filter(isGun)])];
-    if (isGun(raw.equipped) && out.owned.includes(raw.equipped)) out.equipped = raw.equipped;
-    for (const gun of GUNS) {
-      const lv = raw.levels?.[gun.id];
+    if (Array.isArray(raw.owned)) out.owned.push(...raw.owned.filter((v): v is string => typeof v === 'string'));
+    if (typeof raw.equipped === 'string') out.equipped = raw.equipped;
+    for (const [id, lv] of Object.entries(raw.levels ?? {})) {
       if (!lv) continue;
       const clean: Partial<Record<UpgradeId, number>> = {};
-      for (const u of UPGRADES) clean[u.id] = Math.min(MAX_UPGRADE, Math.max(0, Math.floor(Number(lv[u.id]) || 0)));
-      out.levels[gun.id] = clean;
+      for (const u of ['damage', 'rate', 'special'] as const) clean[u] = Math.max(0, Math.floor(Number(lv[u]) || 0));
+      out.levels[id] = clean;
     }
   } catch {
     /* a bad save starts over */
   }
+  tidyArmory(out);
   return out;
 }
 
@@ -153,15 +122,18 @@ export function saveArmory(a: Armory): void {
 
 /** The shared armory: the game adds cash to it, the armory panel spends it. */
 export const armory: Armory = loadArmory();
+onDefs((name) => {
+  if (name === 'guns') tidyArmory(armory);
+});
 
 export function levelOf(a: Armory, gun: GunId, up: UpgradeId): number {
-  return a.levels[gun]?.[up] ?? 0;
+  return Math.min(maxUpgrade(), a.levels[gun]?.[up] ?? 0);
 }
 
 /** Buy a gun and equip it. False when it is owned already or too dear. */
 export function buyGun(a: Armory, id: GunId): boolean {
-  const gun = GUN[id];
-  if (a.owned.includes(id) || a.cash < gun.price) return false;
+  const gun = guns().find((g) => g.id === id);
+  if (!gun || a.owned.includes(id) || a.cash < gun.price) return false;
   a.cash -= gun.price;
   a.owned.push(id);
   a.equipped = id;
@@ -179,8 +151,8 @@ export function equipGun(a: Armory, id: GunId): boolean {
 /** Buy the next level of an upgrade on an owned gun. */
 export function buyUpgrade(a: Armory, id: GunId, up: UpgradeId): boolean {
   const level = levelOf(a, id, up);
-  const cost = upgradeCost(GUN[id], level);
-  if (!a.owned.includes(id) || level >= MAX_UPGRADE || a.cash < cost) return false;
+  const cost = upgradeCost(gunDef(id), level);
+  if (!a.owned.includes(id) || level >= maxUpgrade() || a.cash < cost) return false;
   a.cash -= cost;
   (a.levels[id] ??= {})[up] = level + 1;
   saveArmory(a);

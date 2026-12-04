@@ -1,6 +1,8 @@
-import { armory, GUN } from './armory';
+import { armory, gunDef } from './armory';
 import { mountArmory } from './armoryPanel';
 import { loadCatalog } from './catalog';
+import { loadDefs } from './defs';
+import { mountGameEditor } from './gameEditor';
 import { EDITOR_FIELDS, editorDraw, editorToggle, mountEditor } from './editor';
 import { Game, input, preloadUsed, saveDev, STAGE_LEN, STAGES } from './game';
 import { worldToScreen, type View } from './iso';
@@ -8,7 +10,7 @@ import { MAP_KINDS, isMapKind } from './generate';
 import { TILESETS } from './catalog';
 import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, levelTitle, renameLevel, reorderLevels, type LevelInfo } from './levels';
 import { icon, perkIcons } from './icons';
-import { BRANCHES, leadsTo, type Perk } from './perks';
+import { levelUpScreen } from './levelUp';
 import { drawWorld, type DrawOpts } from './render';
 import { mountTouchControls } from './touch';
 import '@fontsource/creepster/400.css';
@@ -104,6 +106,7 @@ picker.innerHTML = `
     <header class="hero">
       <div class="logo">Zombie<span>Town</span></div>
       <p class="tagline">Pick your ground. Hold the line.</p>
+      <button type="button" class="btn ghost ge-open">${icon.edit}<span>Game editor</span></button>
     </header>
     <section class="panel" id="armory"></section>
     <section class="panel">
@@ -127,6 +130,8 @@ hud.append(stats);
 phone.append(hud, stageBanner, bossBar, banner, modal, devBtn, dev, levelsBtn, picker, loading);
 const touch = mountTouchControls(phone, canvas);
 const armoryPanel = mountArmory(picker.querySelector('#armory') as HTMLElement);
+const gameEditor = mountGameEditor(document.body, () => armoryPanel.render());
+picker.querySelector('.ge-open')?.addEventListener('click', () => gameEditor.open());
 
 // The canvas, not the frame: the desktop editor sidebar takes part of the frame.
 const view = (): View => {
@@ -150,7 +155,7 @@ function resize(): void {
 let game: Game | null = null;
 
 window.addEventListener('keydown', (ev) => {
-  if (ev.target instanceof Element && ev.target.closest('#dev')) return;
+  if (ev.target instanceof Element && ev.target.closest('#dev, #game-editor')) return;
   // The editor's size box, sliders and type list take their own keys.
   if (ev.target instanceof Element && ev.target.matches(EDITOR_FIELDS)) return;
   if (ev.code === 'Backquote' && game && !game.picking && !game.editing) {
@@ -277,7 +282,7 @@ function syncStage(game: Game, view: View, dt: number): void {
     ['damage', `${Math.round(game.damageDealt)} · ${(game.damageDealt / Math.max(game.time, 1)).toFixed(1)}/s`],
     ['xp', `${Math.round(game.xpGained)} total · ${((game.xpGained / mins)).toFixed(0)}/min`],
     ['player', `lv ${game.level} · ${Math.ceil(game.hp)}/${game.maxHp} hp`],
-    ['gun', `${GUN[game.gun].name} · ${(game.gs.damage * game.bulletDamage).toFixed(2)}×${game.shots} every ${game.fireInterval.toFixed(2)}s`],
+    ['gun', `${gunDef(game.gun).name} · ${(game.gs.damage * game.bulletDamage).toFixed(2)}×${game.shots} every ${game.fireInterval.toFixed(2)}s`],
     ['cash', `+${game.cashEarned} run · ${armory.cash} bank`],
     ['bullets', String(game.bullets.length)],
     ['gems', String(game.gems.length)],
@@ -343,26 +348,11 @@ function syncUi(game: Game): void {
     shownOffer = game.offerId;
     shownOver = false;
     modal.hidden = false;
-    const wrap = document.createElement('div');
-    wrap.className = 'card-wrap levelup';
-    const title = document.createElement('h2');
-    title.innerHTML = `<small>Level ${game.level}</small>Level up!`;
-    const sub = document.createElement('p');
-    sub.className = 'sub';
-    sub.textContent = 'Choose a perk';
-    const choices = document.createElement('div');
-    choices.className = 'choices';
-    game.offer.forEach((perk, i) => {
-      const btn = perkCard(game, perk);
-      btn.style.setProperty('--i', String(i));
-      btn.addEventListener('click', () => {
-        game.choose(perk);
-        modal.hidden = true;
-        shownOffer = -1;
-      });
-      choices.append(btn);
+    const wrap = levelUpScreen(game, (perk) => {
+      game.choose(perk);
+      modal.hidden = true;
+      shownOffer = -1;
     });
-    wrap.append(title, sub, choices);
     modal.replaceChildren(wrap);
   } else if (!game.offer && !game.over && !game.cleared) {
     if (!modal.hidden && !shownOver) {
@@ -435,70 +425,9 @@ function syncUi(game: Game): void {
   }
 }
 
-/** A level-up choice: the perk, its rank, and what taking it leads to. */
-function perkCard(game: Game, perk: Perk): HTMLButtonElement {
-  const branch = BRANCHES[perk.branch];
-  const rank = game.rank(perk.id);
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.style.setProperty('--c', branch.color);
-  const ico = document.createElement('span');
-  ico.className = 'perk-ico';
-  ico.innerHTML = perkIcons[perk.icon] ?? icon.bolt;
-  const text = document.createElement('span');
-  text.className = 'perk-text';
-  const head = document.createElement('span');
-  head.className = 'perk-head';
-  const name = document.createElement('b');
-  name.textContent = perk.name;
-  const badge = document.createElement('i');
-  badge.className = 'perk-rank';
-  badge.textContent = rank === 0 ? 'New' : Number.isFinite(perk.max) ? `Rank ${rank + 1}/${perk.max}` : `×${rank + 1}`;
-  head.append(name, badge);
-  const meta = document.createElement('small');
-  meta.className = 'perk-meta';
-  meta.textContent = `${branch.name} · ${perk.capstone ? 'capstone' : `tier ${perk.tier}`}`;
-  const desc = document.createElement('span');
-  desc.className = 'perk-desc';
-  desc.textContent = perk.desc;
-  text.append(head, meta, desc);
-
-  const leads = leadsTo(perk, game.ranks, game.level);
-  const foot = document.createElement('span');
-  foot.className = 'perk-leads';
-  if (leads.length) {
-    const label = document.createElement('span');
-    label.className = 'lead-h';
-    label.textContent = 'Leads to';
-    foot.append(label);
-    for (const lead of leads) {
-      const chip = document.createElement('span');
-      const open = lead.missing.length === 0;
-      chip.className = lead.already ? 'lead' : open ? 'lead open' : 'lead locked';
-      chip.style.setProperty('--lc', BRANCHES[lead.perk.branch].color);
-      const li = document.createElement('span');
-      li.className = 'lead-ico';
-      li.innerHTML = perkIcons[lead.perk.icon] ?? icon.bolt;
-      const ln = document.createElement('span');
-      ln.textContent = lead.perk.name;
-      const note = document.createElement('em');
-      note.textContent = lead.already ? 'open' : open ? 'unlocks now' : `needs ${lead.missing.join(', ')}`;
-      chip.append(li, ln, note);
-      foot.append(chip);
-    }
-  } else if (perk.capstone) {
-    foot.textContent = `Top of the ${branch.name} branch`;
-  } else if (rank + 1 >= perk.max) {
-    foot.textContent = 'Last rank';
-  }
-  if (foot.childNodes.length) text.append(foot);
-  btn.append(ico, text);
-  return btn;
-}
-
 async function boot(): Promise<void> {
   resize();
-  await loadCatalog();
+  await Promise.all([loadCatalog(), loadDefs()]);
   loading.remove();
 
   let editorTick: (dt: number) => void = () => {};
