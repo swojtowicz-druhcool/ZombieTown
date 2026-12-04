@@ -64,7 +64,7 @@ export const GUNS: Gun[] = [
     name: 'Shotgun',
     blurb: 'Short reach, a wall of pellets, knocks them back.',
     price: 400,
-    base: { damage: 0.75, interval: 0.85, pellets: 5, fan: 0.55, jitter: 0.05, range: 0.72, speed: 0.9, pierce: 0, crit: 0, push: 6, kick: 3 },
+    base: { damage: 0.8, interval: 0.68, pellets: 5, fan: 0.5, jitter: 0.05, range: 0.85, speed: 0.9, pierce: 0, crit: 0, push: 6, kick: 3 },
     special: { id: 'special', name: 'Buckshot', desc: '+1 pellet per shot', apply: (s, l) => { s.pellets += l; } },
   },
   {
@@ -72,7 +72,7 @@ export const GUNS: Gun[] = [
     name: 'Sniper rifle',
     blurb: 'Slow, long reach, one shot goes through a line of them.',
     price: 650,
-    base: { damage: 4, interval: 1.25, pellets: 1, fan: 0, jitter: 0, range: 1.35, speed: 1.6, pierce: 2, crit: 0.1, push: 4, kick: 2 },
+    base: { damage: 3.5, interval: 0.85, pellets: 1, fan: 0, jitter: 0, range: 1.35, speed: 1.6, pierce: 3, crit: 0.1, push: 4, kick: 2 },
     special: { id: 'special', name: 'Penetrator', desc: 'Shots pass through 1 more zombie', apply: (s, l) => { s.pierce += l; } },
   },
 ];
