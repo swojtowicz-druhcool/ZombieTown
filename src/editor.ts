@@ -17,6 +17,7 @@ import {
 import { screenToGrid, type View } from './iso';
 import { groundAt, isWaterGround, objectAt, objectId, placementOk, resizeMap, setGround } from './mapdata';
 import type { DrawOpts, Ghost } from './render';
+import { fixShores } from './shore';
 import { DIRS, OBJ_CATS, type DensityKey, type Dir, type LayerId, type ObjCat, type TownMap } from './types';
 
 type EditTool = 'brush' | 'line' | 'rect' | 'fill' | 'pick';
@@ -79,6 +80,8 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
   let tool: EditTool = 'brush';
   let shapeAnchor: { cx: number; cy: number } | null = null;
   let gridOn = true;
+  /** Water painting fits shore tiles to the land round each cell. */
+  let autoShore = true;
   let hitsOn = false;
 
   const root = document.createElement('aside');
@@ -317,6 +320,32 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     btn.innerHTML = `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg><span>Turn</span><b>${DIR_LABEL[dir]}</b>`;
     btn.addEventListener('click', turn);
     orientEl.append(btn);
+    if (layer === 'water') {
+      const auto = document.createElement('button');
+      auto.type = 'button';
+      auto.className = autoShore ? 'on' : '';
+      auto.textContent = 'Auto shores';
+      auto.title = 'Painting water picks shore tiles that fit the land round each cell. Off paints the exact tile.';
+      auto.addEventListener('click', () => {
+        autoShore = !autoShore;
+        renderPalette();
+      });
+      const fix = document.createElement('button');
+      fix.type = 'button';
+      fix.textContent = 'Fix shores';
+      fix.title = 'Fit shore tiles along every bit of water on the map';
+      fix.addEventListener('click', () => {
+        const before = JSON.stringify(game.map);
+        const next = JSON.parse(before) as TownMap;
+        fixShores(next);
+        if (JSON.stringify(next) === before) {
+          setStatus('Shores already fit');
+          return;
+        }
+        void commit(before, next).then(() => setStatus('Shores fitted. Undo to go back.'));
+      });
+      orientEl.append(auto, fix);
+    }
     renderTools();
   };
 
@@ -344,6 +373,8 @@ export function mountEditor(game: Game, canvas: HTMLCanvasElement, viewOf: () =>
     const name = current();
     if (paintsGround(layer)) {
       setGround(map, cx, cy, erasing || !name ? defaultGround(map.tileset) : pieceId(name, dir));
+      // Land or water changed here: the shores round it may need other tiles.
+      if (autoShore) fixShores(map, [{ x: cx, y: cy }]);
       return;
     }
     if (layer === 'decals') {
