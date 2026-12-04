@@ -4,3 +4,4 @@
 - Run `npm test` to execute the asset, map and generator checks (`scripts/asset-check.ts`).
 - Water is ground tiles whose top shows teal water: `npm run assets` maps it into each piece's `water` boxes. Water slows (and unsteadies) but never blocks; see `inWater` in `src/mapdata.ts`.
 - Ground transitions are drawn, not stored: each ground tile has a terrain in `TERRAINS` in `src/terrain.ts` (rank and edge style), and higher-ranked terrain runs onto lower neighbours when rendered (not across walls, never onto water). New ground art needs a terrain there or `npm test` fails.
+- Ground art should be full tiles of one terrain. Tiles that mix two terrains are listed in `MIXED_GROUND` in `src/catalog.ts` with the full tile each stands for: they are hidden from the editor and generator, and maps load with the full tile (`normalizeMap`).

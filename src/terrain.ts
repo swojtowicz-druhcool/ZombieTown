@@ -33,8 +33,9 @@ interface Rule {
   terrain: Terrain;
 }
 
-const SOIL: EdgeStyle = { reach: 0.38, amp: 0.15, feather: 0.07, seed: 1 };
-const GRASS: EdgeStyle = { reach: 0.42, amp: 0.17, feather: 0.06, seed: 2 };
+const SOIL: EdgeStyle = { reach: 0.5, amp: 0.3, feather: 0.08, seed: 1 };
+const GRASS: EdgeStyle = { reach: 0.55, amp: 0.34, feather: 0.07, seed: 2 };
+const DUST: EdgeStyle = { reach: 0.5, amp: 0.3, feather: 0.1, seed: 6 };
 const RUBBLE: EdgeStyle = { reach: 0.34, amp: 0.14, feather: 0.05, seed: 3 };
 const CONCRETE: EdgeStyle = { reach: 0.3, amp: 0.11, feather: 0.04, seed: 4 };
 /** Floor tiles break off in chips: a short reach and almost no fade. */
@@ -43,6 +44,8 @@ const TILES: EdgeStyle = { reach: 0.26, amp: 0.13, feather: 0.012, seed: 5 };
 const t = (name: string, rank: number, spread: EdgeStyle | null, takes = true): Terrain => ({ name, rank, spread, takes });
 
 const WATER = t('water', -1, null, false);
+/** The dark rural soil: the A1 bank and the E8 field tile are the same ground. */
+const MUD = t('mud', 3, SOIL);
 
 /** Terrains per tileset, matched on ground base names. A ground tile no rule matches never blends. */
 const TERRAINS: Record<string, Rule[]> = {
@@ -54,15 +57,17 @@ const TERRAINS: Record<string, Rule[]> = {
     { match: /^Ground D\d+$/, terrain: t('dirt', 4, SOIL) },
     { match: /^Ground W\d+$/, terrain: WATER },
   ],
+  // Only full tiles get here: mixed ones (MIXED_GROUND in catalog.ts) load as their full tile.
   zombierural1: [
-    { match: /^Ground A1$/, terrain: t('mud', 3, SOIL) },
+    { match: /^Ground (A1|E8)$/, terrain: MUD },
     { match: /^Ground A(1[5-9]|[2-9]\d)$/, terrain: t('cliff', -1, null, false) },
     { match: /^Ground A\d+$/, terrain: WATER },
     { match: /^Ground B\d+$/, terrain: t('asphalt', 0, null) },
     { match: /^Ground C\d+$/, terrain: t('rubble', 2, RUBBLE) },
     { match: /^Ground D\d+$/, terrain: t('planks', -1, null, false) },
-    { match: /^Ground E\d+$/, terrain: t('dirt', 3, SOIL) },
-    { match: /^Ground G\d+$/, terrain: t('grass', 4, GRASS) },
+    { match: /^Ground E1$/, terrain: t('dry dirt', 4, DUST) },
+    { match: /^Ground E\d+$/, terrain: MUD },
+    { match: /^Ground G\d+$/, terrain: t('grass', 5, GRASS) },
   ],
 };
 
@@ -97,7 +102,7 @@ export const NEIGHBOURS: readonly (readonly [number, number])[] = [
 ];
 
 /** Noise repeats every PERIOD cells, so a cell's blend depends only on its position modulo this. */
-export const PERIOD = 2;
+export const PERIOD = 4;
 
 /** Integer frequencies over one period, so the noise tiles across PERIOD cells. */
 const WAVES: readonly (readonly [number, number, number])[] = [

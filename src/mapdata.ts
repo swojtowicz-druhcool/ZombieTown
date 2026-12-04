@@ -1,4 +1,4 @@
-import { catalog, DEFAULT_TILESET, defaultGround, footprintOf, pieceId } from './catalog';
+import { catalog, DEFAULT_TILESET, defaultGround, footprintOf, fullGround, pieceId } from './catalog';
 import { placedBoxes, type CollisionBox } from './collision';
 import type { Dir, MapObject, ObjCat, TownMap } from './types';
 
@@ -23,6 +23,13 @@ export function normalizeMap(m: TownMap): TownMap {
   m.objects ??= [];
   for (const o of m.objects) o.dir ??= 'N';
   for (const d of m.decals) d.dir ??= 'N';
+  // Mixed ground tiles are retired: each becomes the full tile it mostly shows.
+  for (const [key, id] of Object.entries(m.ground)) {
+    const full = fullGround(id, m.tileset);
+    if (full === id) continue;
+    if (full === defaultGround(m.tileset)) delete m.ground[key];
+    else m.ground[key] = full;
+  }
   return m;
 }
 
