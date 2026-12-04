@@ -1,9 +1,9 @@
+import { catalog } from './catalog';
 import type { ObjCat } from './types';
 
 /**
  * A collision box on the ground plane, in grid cells, measured from the piece's
- * origin cell (its back corner). x runs along the footprint's first axis, y along
- * the second. Boxes are stored for the unmirrored piece; a mirrored piece swaps x and y.
+ * origin (the north corner of its footprint). Each facing of a piece has its own boxes.
  */
 export interface CollisionBox {
   x0: number;
@@ -12,20 +12,20 @@ export interface CollisionBox {
   y1: number;
 }
 
-export type CollisionCat = ObjCat | 'barricades';
+export type CollisionCat = ObjCat;
 
 /**
- * Keyed by `cat/name`. A missing key means the piece blocks its whole footprint.
- * An empty list means the piece has no collision at all.
+ * Hand-drawn boxes, keyed by `cat/pieceId` like "walls/Wall A1_N". A missing key means
+ * the piece uses the default worked out from its sprite. An empty list means no collision.
  */
 export type CollisionTable = Record<string, CollisionBox[]>;
 
-export const COLLISION_CATS: CollisionCat[] = ['buildings', 'props', 'vehicles', 'camp', 'barricades'];
+export const COLLISION_CATS: CollisionCat[] = ['walls', 'props', 'vehicles', 'flora', 'details'];
 
 export const collision: { table: CollisionTable } = { table: {} };
 
-export function collisionKey(cat: CollisionCat, name: string): string {
-  return `${cat}/${name}`;
+export function collisionKey(cat: CollisionCat, id: string): string {
+  return `${cat}/${id}`;
 }
 
 export function footprintBox(fp: [number, number]): CollisionBox {
@@ -41,27 +41,25 @@ export function normBox(b: CollisionBox): CollisionBox {
   };
 }
 
-/** The boxes a piece collides with, unmirrored. `custom` says whether they were drawn or are the footprint default. */
-export function boxesOf(cat: CollisionCat, name: string, fp: [number, number]): { boxes: CollisionBox[]; custom: boolean } {
-  const own = collision.table[collisionKey(cat, name)];
-  if (own) return { boxes: own, custom: true };
-  return { boxes: [footprintBox(fp)], custom: false };
+/** The default boxes for a piece: the ones read from its sprite, or its whole footprint. */
+export function autoBoxes(id: string): CollisionBox[] {
+  const def = catalog.pieces[id];
+  if (!def) return [footprintBox([1, 1])];
+  return def.boxes ?? [footprintBox(def.footprint)];
 }
 
-/** The boxes in map grid space for a piece placed at gx, gy. */
-export function placedBoxes(
-  cat: CollisionCat,
-  name: string,
-  fp: [number, number],
-  gx: number,
-  gy: number,
-  flip = false,
-): CollisionBox[] {
-  return boxesOf(cat, name, fp).boxes.map((b) => {
+/** The boxes a piece collides with. `custom` says whether they were drawn by hand. */
+export function boxesOf(cat: CollisionCat, id: string): { boxes: CollisionBox[]; custom: boolean } {
+  const own = collision.table[collisionKey(cat, id)];
+  if (own) return { boxes: own, custom: true };
+  return { boxes: autoBoxes(id), custom: false };
+}
+
+/** The boxes in map grid space for a piece placed with its origin at gx, gy. */
+export function placedBoxes(cat: CollisionCat, id: string, gx: number, gy: number): CollisionBox[] {
+  return boxesOf(cat, id).boxes.map((b) => {
     const n = normBox(b);
-    return flip
-      ? { x0: gx + n.y0, y0: gy + n.x0, x1: gx + n.y1, y1: gy + n.x1 }
-      : { x0: gx + n.x0, y0: gy + n.y0, x1: gx + n.x1, y1: gy + n.y1 };
+    return { x0: gx + n.x0, y0: gy + n.y0, x1: gx + n.x1, y1: gy + n.y1 };
   });
 }
 

@@ -1,0 +1,967 @@
+{
+ "name": "zombiepack1",
+ "frames": 15,
+ "facings": 8,
+ "looks": {
+  "ZombieCop1": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 43,
+   "walk": [
+    "ZombieCop1/Walk.png"
+   ],
+   "attack": [
+    "ZombieCop1/Attack1.png",
+    "ZombieCop1/Attack2.png",
+    "ZombieCop1/Attack3.png",
+    "ZombieCop1/Attack4.png",
+    "ZombieCop1/Attack5.png"
+   ],
+   "die": [
+    "ZombieCop1/Die.png",
+    "ZombieCop1/Die2.png"
+   ]
+  },
+  "ZombieCop2": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 43,
+   "walk": [
+    "ZombieCop2/Walk.png"
+   ],
+   "attack": [
+    "ZombieCop2/Attack1.png",
+    "ZombieCop2/Attack2.png",
+    "ZombieCop2/Attack3.png",
+    "ZombieCop2/Attack4.png",
+    "ZombieCop2/Attack5.png"
+   ],
+   "die": [
+    "ZombieCop2/Die.png",
+    "ZombieCop2/Die2.png"
+   ]
+  },
+  "ZombieCop3": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 43,
+   "walk": [
+    "ZombieCop3/Walk.png"
+   ],
+   "attack": [
+    "ZombieCop3/Attack1.png",
+    "ZombieCop3/Attack2.png",
+    "ZombieCop3/Attack3.png",
+    "ZombieCop3/Attack4.png",
+    "ZombieCop3/Attack5.png"
+   ],
+   "die": [
+    "ZombieCop3/Die.png",
+    "ZombieCop3/Die2.png"
+   ]
+  },
+  "ZombieCop4": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 42,
+   "walk": [
+    "ZombieCop4/Walk.png"
+   ],
+   "attack": [
+    "ZombieCop4/Attack1.png",
+    "ZombieCop4/Attack2.png",
+    "ZombieCop4/Attack3.png",
+    "ZombieCop4/Attack4.png",
+    "ZombieCop4/Attack5.png"
+   ],
+   "die": [
+    "ZombieCop4/Die.png",
+    "ZombieCop4/Die2.png"
+   ]
+  },
+  "ZombieFemale1": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieFemale1/Walk.png"
+   ],
+   "attack": [
+    "ZombieFemale1/Attack1.png",
+    "ZombieFemale1/Attack2.png",
+    "ZombieFemale1/Attack3.png",
+    "ZombieFemale1/Attack4.png",
+    "ZombieFemale1/Attack5.png"
+   ],
+   "die": [
+    "ZombieFemale1/Die.png",
+    "ZombieFemale1/Die2.png"
+   ]
+  },
+  "ZombieFemale2": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieFemale2/Walk.png"
+   ],
+   "attack": [
+    "ZombieFemale2/Attack1.png",
+    "ZombieFemale2/Attack2.png",
+    "ZombieFemale2/Attack3.png",
+    "ZombieFemale2/Attack4.png",
+    "ZombieFemale2/Attack5.png"
+   ],
+   "die": [
+    "ZombieFemale2/Die.png",
+    "ZombieFemale2/Die2.png"
+   ]
+  },
+  "ZombieFemale3": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieFemale3/Walk.png"
+   ],
+   "attack": [
+    "ZombieFemale3/Attack1.png",
+    "ZombieFemale3/Attack2.png",
+    "ZombieFemale3/Attack3.png",
+    "ZombieFemale3/Attack4.png",
+    "ZombieFemale3/Attack5.png"
+   ],
+   "die": [
+    "ZombieFemale3/Die.png",
+    "ZombieFemale3/Die2.png"
+   ]
+  },
+  "ZombieFemale4": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 43,
+   "walk": [
+    "ZombieFemale4/Walk.png"
+   ],
+   "attack": [
+    "ZombieFemale4/Attack1.png",
+    "ZombieFemale4/Attack2.png",
+    "ZombieFemale4/Attack3.png",
+    "ZombieFemale4/Attack4.png",
+    "ZombieFemale4/Attack5.png"
+   ],
+   "die": [
+    "ZombieFemale4/Die.png",
+    "ZombieFemale4/Die2.png"
+   ]
+  },
+  "ZombieFemale5": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieFemale5/Walk.png"
+   ],
+   "attack": [
+    "ZombieFemale5/Attack1.png",
+    "ZombieFemale5/Attack2.png",
+    "ZombieFemale5/Attack3.png",
+    "ZombieFemale5/Attack4.png",
+    "ZombieFemale5/Attack5.png"
+   ],
+   "die": [
+    "ZombieFemale5/Die.png",
+    "ZombieFemale5/Die2.png"
+   ]
+  },
+  "ZombieFemale6": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 43,
+   "walk": [
+    "ZombieFemale6/Walk.png"
+   ],
+   "attack": [
+    "ZombieFemale6/Attack1.png",
+    "ZombieFemale6/Attack2.png",
+    "ZombieFemale6/Attack3.png",
+    "ZombieFemale6/Attack4.png",
+    "ZombieFemale6/Attack5.png"
+   ],
+   "die": [
+    "ZombieFemale6/Die.png",
+    "ZombieFemale6/Die2.png"
+   ]
+  },
+  "ZombieFemale7": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 43,
+   "walk": [
+    "ZombieFemale7/Walk.png"
+   ],
+   "attack": [
+    "ZombieFemale7/Attack1.png",
+    "ZombieFemale7/Attack2.png",
+    "ZombieFemale7/Attack3.png",
+    "ZombieFemale7/Attack4.png",
+    "ZombieFemale7/Attack5.png"
+   ],
+   "die": [
+    "ZombieFemale7/Die.png",
+    "ZombieFemale7/Die2.png"
+   ]
+  },
+  "ZombieGeneral1": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 45,
+   "walk": [
+    "ZombieGeneral1/Walk.png"
+   ],
+   "attack": [
+    "ZombieGeneral1/Attack1.png",
+    "ZombieGeneral1/Attack2.png",
+    "ZombieGeneral1/Attack3.png",
+    "ZombieGeneral1/Attack4.png",
+    "ZombieGeneral1/Attack5.png"
+   ],
+   "die": [
+    "ZombieGeneral1/Die.png",
+    "ZombieGeneral1/Die2.png"
+   ]
+  },
+  "ZombieGeneral2": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieGeneral2/Walk.png"
+   ],
+   "attack": [
+    "ZombieGeneral2/Attack1.png",
+    "ZombieGeneral2/Attack2.png",
+    "ZombieGeneral2/Attack3.png",
+    "ZombieGeneral2/Attack4.png",
+    "ZombieGeneral2/Attack5.png"
+   ],
+   "die": [
+    "ZombieGeneral2/Die.png",
+    "ZombieGeneral2/Die2.png"
+   ]
+  },
+  "ZombieHulk1": {
+   "cell": 192,
+   "frames": 15,
+   "foot": [
+    98,
+    136
+   ],
+   "height": 80,
+   "walk": [
+    "ZombieHulk1/Walk.png"
+   ],
+   "attack": [
+    "ZombieHulk1/Attack1.png",
+    "ZombieHulk1/Attack2.png",
+    "ZombieHulk1/Attack3.png",
+    "ZombieHulk1/Attack4.png",
+    "ZombieHulk1/Attack5.png"
+   ],
+   "die": [
+    "ZombieHulk1/Die.png",
+    "ZombieHulk1/Die2.png"
+   ]
+  },
+  "ZombieHulk2": {
+   "cell": 192,
+   "frames": 15,
+   "foot": [
+    98,
+    137
+   ],
+   "height": 85,
+   "walk": [
+    "ZombieHulk2/Walk.png"
+   ],
+   "attack": [
+    "ZombieHulk2/Attack1.png",
+    "ZombieHulk2/Attack2.png",
+    "ZombieHulk2/Attack3.png",
+    "ZombieHulk2/Attack4.png",
+    "ZombieHulk2/Attack5.png"
+   ],
+   "die": [
+    "ZombieHulk2/Die.png",
+    "ZombieHulk2/Die2.png"
+   ]
+  },
+  "ZombieMale1": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    66,
+    89
+   ],
+   "height": 45,
+   "walk": [
+    "ZombieMale1/Walk.png"
+   ],
+   "attack": [
+    "ZombieMale1/Attack1.png",
+    "ZombieMale1/Attack2.png",
+    "ZombieMale1/Attack3.png",
+    "ZombieMale1/Attack4.png",
+    "ZombieMale1/Attack5.png"
+   ],
+   "die": [
+    "ZombieMale1/Die.png",
+    "ZombieMale1/Die2.png"
+   ]
+  },
+  "ZombieMale2": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    66,
+    89
+   ],
+   "height": 46,
+   "walk": [
+    "ZombieMale2/Walk.png"
+   ],
+   "attack": [
+    "ZombieMale2/Attack1.png",
+    "ZombieMale2/Attack2.png",
+    "ZombieMale2/Attack3.png",
+    "ZombieMale2/Attack4.png",
+    "ZombieMale2/Attack5.png"
+   ],
+   "die": [
+    "ZombieMale2/Die.png",
+    "ZombieMale2/Die2.png"
+   ]
+  },
+  "ZombieMale3": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    66,
+    89
+   ],
+   "height": 45,
+   "walk": [
+    "ZombieMale3/Walk.png"
+   ],
+   "attack": [
+    "ZombieMale3/Attack1.png",
+    "ZombieMale3/Attack2.png",
+    "ZombieMale3/Attack3.png",
+    "ZombieMale3/Attack4.png",
+    "ZombieMale3/Attack5.png"
+   ],
+   "die": [
+    "ZombieMale3/Die.png",
+    "ZombieMale3/Die2.png"
+   ]
+  },
+  "ZombieMale4": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 40,
+   "walk": [
+    "ZombieMale4/Walk.png"
+   ],
+   "attack": [
+    "ZombieMale4/Attack1.png",
+    "ZombieMale4/Attack2.png",
+    "ZombieMale4/Attack3.png",
+    "ZombieMale4/Attack4.png",
+    "ZombieMale4/Attack5.png"
+   ],
+   "die": [
+    "ZombieMale4/Die.png",
+    "ZombieMale4/Die2.png"
+   ]
+  },
+  "ZombieMale5": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 40,
+   "walk": [
+    "ZombieMale5/Walk.png"
+   ],
+   "attack": [
+    "ZombieMale5/Attack1.png",
+    "ZombieMale5/Attack2.png",
+    "ZombieMale5/Attack3.png",
+    "ZombieMale5/Attack4.png",
+    "ZombieMale5/Attack5.png"
+   ],
+   "die": [
+    "ZombieMale5/Die.png",
+    "ZombieMale5/Die2.png"
+   ]
+  },
+  "ZombieMale6": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 40,
+   "walk": [
+    "ZombieMale6/Walk.png"
+   ],
+   "attack": [
+    "ZombieMale6/Attack1.png",
+    "ZombieMale6/Attack2.png",
+    "ZombieMale6/Attack3.png",
+    "ZombieMale6/Attack4.png",
+    "ZombieMale6/Attack5.png"
+   ],
+   "die": [
+    "ZombieMale6/Die.png",
+    "ZombieMale6/Die2.png"
+   ]
+  },
+  "ZombieMale7": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 40,
+   "walk": [
+    "ZombieMale7/Walk.png"
+   ],
+   "attack": [
+    "ZombieMale7/Attack1.png",
+    "ZombieMale7/Attack2.png",
+    "ZombieMale7/Attack3.png",
+    "ZombieMale7/Attack4.png",
+    "ZombieMale7/Attack5.png"
+   ],
+   "die": [
+    "ZombieMale7/Die.png",
+    "ZombieMale7/Die2.png"
+   ]
+  },
+  "ZombieMale8": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    88
+   ],
+   "height": 40,
+   "walk": [
+    "ZombieMale8/Walk.png"
+   ],
+   "attack": [
+    "ZombieMale8/Attack1.png",
+    "ZombieMale8/Attack2.png",
+    "ZombieMale8/Attack3.png",
+    "ZombieMale8/Attack4.png",
+    "ZombieMale8/Attack5.png"
+   ],
+   "die": [
+    "ZombieMale8/Die.png",
+    "ZombieMale8/Die2.png"
+   ]
+  },
+  "ZombieMale9": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    88
+   ],
+   "height": 40,
+   "walk": [
+    "ZombieMale9/Walk.png"
+   ],
+   "attack": [
+    "ZombieMale9/Attack1.png",
+    "ZombieMale9/Attack2.png",
+    "ZombieMale9/Attack3.png",
+    "ZombieMale9/Attack4.png",
+    "ZombieMale9/Attack5.png"
+   ],
+   "die": [
+    "ZombieMale9/Die.png",
+    "ZombieMale9/Die2.png"
+   ]
+  },
+  "ZombieMonster1": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 40,
+   "walk": [
+    "ZombieMonster1/Walk.png"
+   ],
+   "attack": [
+    "ZombieMonster1/Attack1.png",
+    "ZombieMonster1/Attack2.png",
+    "ZombieMonster1/Attack3.png",
+    "ZombieMonster1/Attack4.png",
+    "ZombieMonster1/Attack5.png"
+   ],
+   "die": [
+    "ZombieMonster1/Die.png",
+    "ZombieMonster1/Die2.png"
+   ]
+  },
+  "ZombieMonster2": {
+   "cell": 192,
+   "frames": 15,
+   "foot": [
+    98,
+    134
+   ],
+   "height": 71,
+   "walk": [
+    "ZombieMonster2/Walk.png"
+   ],
+   "attack": [
+    "ZombieMonster2/Attack1.png",
+    "ZombieMonster2/Attack2.png",
+    "ZombieMonster2/Attack3.png",
+    "ZombieMonster2/Attack4.png",
+    "ZombieMonster2/Attack5.png"
+   ],
+   "die": [
+    "ZombieMonster2/Die.png",
+    "ZombieMonster2/Die2.png"
+   ]
+  },
+  "ZombieMonster3": {
+   "cell": 192,
+   "frames": 15,
+   "foot": [
+    98,
+    135
+   ],
+   "height": 74,
+   "walk": [
+    "ZombieMonster3/Walk.png"
+   ],
+   "attack": [
+    "ZombieMonster3/Attack1.png",
+    "ZombieMonster3/Attack2.png",
+    "ZombieMonster3/Attack3.png",
+    "ZombieMonster3/Attack4.png",
+    "ZombieMonster3/Attack5.png"
+   ],
+   "die": [
+    "ZombieMonster3/Die.png",
+    "ZombieMonster3/Die2.png"
+   ]
+  },
+  "ZombieRadioactive1": {
+   "cell": 192,
+   "frames": 15,
+   "foot": [
+    98,
+    135
+   ],
+   "height": 74,
+   "walk": [
+    "ZombieRadioactive1/Walk.png"
+   ],
+   "attack": [
+    "ZombieRadioactive1/Attack1.png",
+    "ZombieRadioactive1/Attack2.png",
+    "ZombieRadioactive1/Attack3.png",
+    "ZombieRadioactive1/Attack4.png",
+    "ZombieRadioactive1/Attack5.png"
+   ],
+   "die": [
+    "ZombieRadioactive1/Die.png",
+    "ZombieRadioactive1/Die2.png"
+   ]
+  },
+  "ZombieRadioactive2": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    66,
+    89
+   ],
+   "height": 45,
+   "walk": [
+    "ZombieRadioactive2/Walk.png"
+   ],
+   "attack": [
+    "ZombieRadioactive2/Attack1.png",
+    "ZombieRadioactive2/Attack2.png",
+    "ZombieRadioactive2/Attack3.png",
+    "ZombieRadioactive2/Attack4.png",
+    "ZombieRadioactive2/Attack5.png"
+   ],
+   "die": [
+    "ZombieRadioactive2/Die.png",
+    "ZombieRadioactive2/Die2.png"
+   ]
+  },
+  "ZombieRadioactive3": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieRadioactive3/Walk.png"
+   ],
+   "attack": [
+    "ZombieRadioactive3/Attack1.png",
+    "ZombieRadioactive3/Attack2.png",
+    "ZombieRadioactive3/Attack3.png",
+    "ZombieRadioactive3/Attack4.png",
+    "ZombieRadioactive3/Attack5.png"
+   ],
+   "die": [
+    "ZombieRadioactive3/Die.png",
+    "ZombieRadioactive3/Die2.png"
+   ]
+  },
+  "ZombieSoldier1": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieSoldier1/Walk.png"
+   ],
+   "attack": [
+    "ZombieSoldier1/Attack1.png",
+    "ZombieSoldier1/Attack2.png",
+    "ZombieSoldier1/Attack3.png",
+    "ZombieSoldier1/Attack4.png",
+    "ZombieSoldier1/Attack5.png"
+   ],
+   "die": [
+    "ZombieSoldier1/Die.png",
+    "ZombieSoldier1/Die2.png"
+   ]
+  },
+  "ZombieSoldier2": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieSoldier2/Walk.png"
+   ],
+   "attack": [
+    "ZombieSoldier2/Attack1.png",
+    "ZombieSoldier2/Attack2.png",
+    "ZombieSoldier2/Attack3.png",
+    "ZombieSoldier2/Attack4.png",
+    "ZombieSoldier2/Attack5.png"
+   ],
+   "die": [
+    "ZombieSoldier2/Die.png",
+    "ZombieSoldier2/Die2.png"
+   ]
+  },
+  "ZombieSoldier3": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 49,
+   "walk": [
+    "ZombieSoldier3/Walk.png"
+   ],
+   "attack": [
+    "ZombieSoldier3/Attack1.png",
+    "ZombieSoldier3/Attack2.png",
+    "ZombieSoldier3/Attack3.png",
+    "ZombieSoldier3/Attack4.png",
+    "ZombieSoldier3/Attack5.png"
+   ],
+   "die": [
+    "ZombieSoldier3/Die.png",
+    "ZombieSoldier3/Die2.png"
+   ]
+  },
+  "ZombieSoldier4": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieSoldier4/Walk.png"
+   ],
+   "attack": [
+    "ZombieSoldier4/Attack1.png",
+    "ZombieSoldier4/Attack2.png",
+    "ZombieSoldier4/Attack3.png",
+    "ZombieSoldier4/Attack4.png",
+    "ZombieSoldier4/Attack5.png"
+   ],
+   "die": [
+    "ZombieSoldier4/Die.png",
+    "ZombieSoldier4/Die2.png"
+   ]
+  },
+  "ZombieSoldier5": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieSoldier5/Walk.png"
+   ],
+   "attack": [
+    "ZombieSoldier5/Attack1.png",
+    "ZombieSoldier5/Attack2.png",
+    "ZombieSoldier5/Attack3.png",
+    "ZombieSoldier5/Attack4.png",
+    "ZombieSoldier5/Attack5.png"
+   ],
+   "die": [
+    "ZombieSoldier5/Die.png",
+    "ZombieSoldier5/Die2.png"
+   ]
+  },
+  "ZombieSoldier6": {
+   "cell": 128,
+   "frames": 15,
+   "foot": [
+    65,
+    89
+   ],
+   "height": 44,
+   "walk": [
+    "ZombieSoldier6/Walk.png"
+   ],
+   "attack": [
+    "ZombieSoldier6/Attack1.png",
+    "ZombieSoldier6/Attack2.png",
+    "ZombieSoldier6/Attack3.png",
+    "ZombieSoldier6/Attack4.png",
+    "ZombieSoldier6/Attack5.png"
+   ],
+   "die": [
+    "ZombieSoldier6/Die.png",
+    "ZombieSoldier6/Die2.png"
+   ]
+  }
+ },
+ "fx": {
+  "Acid1": {
+   "group": "Acid",
+   "file": "Acid/Acid1.png",
+   "frames": 15,
+   "frame_size": [
+    128,
+    128
+   ],
+   "anchor": [
+    69,
+    63
+   ]
+  },
+  "Acid2": {
+   "group": "Acid",
+   "file": "Acid/Acid2.png",
+   "frames": 15,
+   "frame_size": [
+    128,
+    128
+   ],
+   "anchor": [
+    68,
+    59
+   ]
+  },
+  "Acid3": {
+   "group": "Acid",
+   "file": "Acid/Acid3.png",
+   "frames": 15,
+   "frame_size": [
+    128,
+    128
+   ],
+   "anchor": [
+    66,
+    63
+   ]
+  },
+  "Acid4": {
+   "group": "Acid",
+   "file": "Acid/Acid4.png",
+   "frames": 15,
+   "frame_size": [
+    128,
+    128
+   ],
+   "anchor": [
+    65,
+    63
+   ]
+  },
+  "Acid5": {
+   "group": "Acid",
+   "file": "Acid/Acid5.png",
+   "frames": 15,
+   "frame_size": [
+    128,
+    128
+   ],
+   "anchor": [
+    71,
+    55
+   ]
+  },
+  "Blood1": {
+   "group": "Blood",
+   "file": "Blood/Blood1.png",
+   "frames": 15,
+   "frame_size": [
+    128,
+    128
+   ],
+   "anchor": [
+    69,
+    68
+   ]
+  },
+  "Blood2": {
+   "group": "Blood",
+   "file": "Blood/Blood2.png",
+   "frames": 15,
+   "frame_size": [
+    128,
+    128
+   ],
+   "anchor": [
+    69,
+    61
+   ]
+  },
+  "Blood3": {
+   "group": "Blood",
+   "file": "Blood/Blood3.png",
+   "frames": 15,
+   "frame_size": [
+    128,
+    128
+   ],
+   "anchor": [
+    57,
+    68
+   ]
+  },
+  "Blood4": {
+   "group": "Blood",
+   "file": "Blood/Blood4.png",
+   "frames": 15,
+   "frame_size": [
+    128,
+    128
+   ],
+   "anchor": [
+    68,
+    74
+   ]
+  },
+  "Blood5": {
+   "group": "Blood",
+   "file": "Blood/Blood5.png",
+   "frames": 15,
+   "frame_size": [
+    128,
+    128
+   ],
+   "anchor": [
+    69,
+    63
+   ]
+  }
+ }
+}

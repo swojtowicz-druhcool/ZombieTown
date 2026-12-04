@@ -1,4 +1,6 @@
-import type { ObjCat, TownMap, WallType } from './types';
+import { catalog, pieceId } from './catalog';
+import { blankMap, cellKey, placementOk, setGround, wallEdges } from './mapdata';
+import type { Dir, ObjCat, TownMap } from './types';
 
 export const MAP_SIZE = 32;
 
@@ -6,522 +8,366 @@ export const MAP_KINDS = [
   { id: 'town', label: 'Town' },
   { id: 'city', label: 'City' },
   { id: 'main-street', label: 'Main street' },
-  { id: 'neighbourhood', label: 'Neighbourhood' },
-  { id: 'farm', label: 'Farm' },
-  { id: 'industrial', label: 'Industrial' },
-  { id: 'camp', label: 'Survivor camp' },
+  { id: 'park', label: 'Park' },
 ] as const;
 
 export type MapKind = (typeof MAP_KINDS)[number]['id'];
-
-const FOOT: Record<string, [number, number]> = {
-  house_intact: [2, 2],
-  house_damaged: [2, 2],
-  house_ruined: [2, 2],
-  store_intact: [2, 2],
-  store_damaged: [2, 2],
-  store_ruined: [2, 2],
-  car_wreck: [2, 1],
-  car_burnt: [2, 1],
-  car_flipped: [2, 1],
-  tent: [2, 2],
-  watchtower: [1, 1],
-  spikes: [1, 1],
-  jersey: [1, 1],
-  crate_closed: [1, 1],
-  crate_open: [1, 1],
-  drum_fire: [1, 1],
-  barrels: [1, 1],
-  rubble: [1, 1],
-  tyres: [1, 1],
-  dumpster: [1, 1],
-  lamp_bent: [1, 1],
-};
-
-interface Band {
-  at: number;
-  width: number;
-  sidewalk: number;
-  surface: 'asphalt' | 'dirt';
-}
-
-interface Theme {
-  base: 'grass' | 'lot' | 'dirt';
-  horizontal: Band[];
-  vertical: Band[];
-  fields: 'lots' | 'dirt' | 'rubble' | 'none';
-  houses: number;
-  stores: number;
-  ruined: number;
-  cars: number;
-  props: number;
-  decals: number;
-  camp: boolean;
-  fence: boolean;
-  streetBlock: boolean;
-}
 
 export function isMapKind(value: string): value is MapKind {
   return MAP_KINDS.some((kind) => kind.id === value);
 }
 
-export function generateMap(kind: MapKind, seed = 1): TownMap {
-  const map = empty(MAP_SIZE, MAP_SIZE);
-  const rand = mulberry32(seed);
-  const theme = themeFor(kind);
-  fill(map, 0, 0, map.cols, map.rows, theme.base);
-  paintFields(map, theme, rand);
-  for (const band of [...theme.horizontal, ...theme.vertical]) paintSidewalk(map, band, theme.horizontal.includes(band));
-  for (const band of theme.horizontal) paintRoad(map, band, true);
-  for (const band of theme.vertical) paintRoad(map, band, false);
-  const taken = reservedCenter(map);
-  if (theme.camp) placeCamp(map, taken, kind === 'camp', rand);
-  if (theme.fence) placeFence(map, taken);
-  if (theme.streetBlock) placeStreetBlock(map, taken, rand);
-  placeBuildings(map, taken, theme, rand);
-  placeCars(map, taken, theme, rand);
-  placeProps(map, taken, theme, rand);
-  placeDecals(map, theme, rand);
-  placeMarks(map, theme);
-  return map;
+/**
+ * Facing that puts an edge piece on each cell edge. Walls and road lines in this tileset
+ * turn clockwise: N stands on the east edge (x = 1), E on south (y = 1), S on west, W on north.
+ */
+const EDGE_DIR: Record<string, Dir> = { e: 'N', s: 'E', w: 'S', n: 'W' };
+
+interface Road {
+  /** First row (along x) or column (along y) of the road. */
+  at: number;
+  width: number;
+}
+
+interface Theme {
+  /** Paving pieces for open ground, picked at random; the first is the most common. */
+  paving: string[];
+  alongX: Road[];
+  alongY: Road[];
+  buildings: number;
+  /** Wall families buildings are drawn from. */
+  walls: string[];
+  cars: number;
+  props: number;
+  lamps: boolean;
+  trees: number;
+  weeds: number;
+  splats: number;
 }
 
 function themeFor(kind: MapKind): Theme {
-  const road = (at: number, width: number, sidewalk: number, surface: Band['surface'] = 'asphalt'): Band => ({
-    at, width, sidewalk, surface,
-  });
   if (kind === 'city') {
     return {
-      base: 'lot',
-      horizontal: [road(3, 2, 1), road(13, 3, 1), road(24, 2, 1)],
-      vertical: [road(3, 2, 1), road(14, 3, 1), road(24, 2, 1)],
-      fields: 'rubble',
-      houses: 8,
-      stores: 10,
-      ruined: 0.55,
-      cars: 10,
-      props: 14,
-      decals: 12,
-      camp: true,
-      fence: false,
-      streetBlock: true,
+      paving: ['Ground A1', 'Ground A2', 'Ground A3', 'Ground A4'],
+      alongX: [{ at: 4, width: 3 }, { at: 15, width: 5 }, { at: 26, width: 3 }],
+      alongY: [{ at: 4, width: 3 }, { at: 16, width: 3 }, { at: 26, width: 3 }],
+      buildings: 10,
+      walls: ['A', 'B', 'D'],
+      cars: 12,
+      props: 26,
+      lamps: true,
+      trees: 2,
+      weeds: 14,
+      splats: 22,
     };
   }
   if (kind === 'main-street') {
     return {
-      base: 'grass',
-      horizontal: [road(13, 5, 2)],
-      vertical: [road(8, 3, 1), road(22, 3, 1)],
-      fields: 'lots',
-      houses: 2,
-      stores: 12,
-      ruined: 0.35,
-      cars: 8,
-      props: 10,
-      decals: 8,
-      camp: true,
-      fence: false,
-      streetBlock: true,
+      paving: ['Ground A1', 'Ground A5', 'Ground A6', 'Ground A7'],
+      alongX: [{ at: 14, width: 5 }],
+      alongY: [{ at: 7, width: 3 }, { at: 23, width: 3 }],
+      buildings: 9,
+      walls: ['A', 'D'],
+      cars: 9,
+      props: 22,
+      lamps: true,
+      trees: 4,
+      weeds: 18,
+      splats: 16,
     };
   }
-  if (kind === 'neighbourhood') {
+  if (kind === 'park') {
     return {
-      base: 'grass',
-      horizontal: [road(7, 3, 2), road(22, 3, 2)],
-      vertical: [road(16, 3, 1)],
-      fields: 'lots',
-      houses: 14,
-      stores: 2,
-      ruined: 0.15,
+      paving: ['Ground E1', 'Ground E1', 'Ground A7', 'Ground D1'],
+      alongX: [{ at: 24, width: 3 }],
+      alongY: [{ at: 6, width: 3 }],
+      buildings: 3,
+      walls: ['B'],
       cars: 4,
-      props: 8,
-      decals: 4,
-      camp: true,
-      fence: false,
-      streetBlock: true,
-    };
-  }
-  if (kind === 'farm') {
-    return {
-      base: 'grass',
-      horizontal: [road(18, 2, 0, 'dirt')],
-      vertical: [road(6, 2, 0, 'dirt')],
-      fields: 'dirt',
-      houses: 3,
-      stores: 0,
-      ruined: 0.1,
-      cars: 1,
-      props: 6,
-      decals: 2,
-      camp: true,
-      fence: true,
-      streetBlock: false,
-    };
-  }
-  if (kind === 'industrial') {
-    return {
-      base: 'lot',
-      horizontal: [road(6, 4, 1), road(20, 4, 1)],
-      vertical: [road(10, 4, 1), road(22, 4, 1)],
-      fields: 'rubble',
-      houses: 0,
-      stores: 8,
-      ruined: 0.8,
-      cars: 8,
-      props: 16,
-      decals: 14,
-      camp: true,
-      fence: false,
-      streetBlock: true,
-    };
-  }
-  if (kind === 'camp') {
-    return {
-      base: 'grass',
-      horizontal: [road(20, 2, 0, 'dirt')],
-      vertical: [],
-      fields: 'none',
-      houses: 1,
-      stores: 0,
-      ruined: 0.8,
-      cars: 1,
-      props: 6,
-      decals: 3,
-      camp: true,
-      fence: false,
-      streetBlock: false,
+      props: 12,
+      lamps: true,
+      trees: 18,
+      weeds: 60,
+      splats: 14,
     };
   }
   return {
-    base: 'grass',
-    horizontal: [road(14, 4, 2)],
-    vertical: [road(14, 4, 2)],
-    fields: 'lots',
-    houses: 8,
-    stores: 4,
-    ruined: 0.3,
-    cars: 5,
-    props: 8,
-    decals: 6,
-    camp: true,
-    fence: false,
-    streetBlock: true,
+    paving: ['Ground A1', 'Ground A2', 'Ground A6', 'Ground E1'],
+    alongX: [{ at: 9, width: 3 }, { at: 22, width: 3 }],
+    alongY: [{ at: 15, width: 3 }],
+    buildings: 8,
+    walls: ['A', 'B', 'D'],
+    cars: 7,
+    props: 18,
+    lamps: true,
+    trees: 6,
+    weeds: 26,
+    splats: 14,
   };
 }
 
-function empty(cols: number, rows: number): TownMap {
-  const vertices: Record<string, string> = {};
-  for (let x = 0; x <= cols; x++) {
-    for (let y = 0; y <= rows; y++) vertices[`${x},${y}`] = 'grass';
-  }
-  return { version: 1, cols, rows, vertices, marks: [], decals: [], objects: [], walls: [] };
-}
-
-function fill(map: TownMap, x0: number, y0: number, x1: number, y1: number, terrain: string): void {
-  const xa = clamp(Math.min(x0, x1), 0, map.cols);
-  const xb = clamp(Math.max(x0, x1), 0, map.cols);
-  const ya = clamp(Math.min(y0, y1), 0, map.rows);
-  const yb = clamp(Math.max(y0, y1), 0, map.rows);
-  for (let x = xa; x <= xb; x++) {
-    for (let y = ya; y <= yb; y++) map.vertices[`${x},${y}`] = terrain;
-  }
-}
-
-function paintFields(map: TownMap, theme: Theme, rand: () => number): void {
-  if (theme.fields === 'lots') {
-    fill(map, 1, 1, map.cols - 1, map.rows - 1, 'lot');
-    return;
-  }
-  if (theme.fields === 'dirt') {
-    fill(map, 2, 2, 16, 16, 'dirt');
-    fill(map, 18, 3, 30, 14, 'dirt');
-    fill(map, 4, 20, 16, 30, 'grass');
-    return;
-  }
-  if (theme.fields === 'rubble') {
-    for (let i = 0; i < 6; i++) {
-      const x = 2 + Math.floor(rand() * 22);
-      const y = 2 + Math.floor(rand() * 22);
-      fill(map, x, y, x + 3 + Math.floor(rand() * 3), y + 2 + Math.floor(rand() * 3), 'rubble');
-    }
-  }
-}
-
-function paintSidewalk(map: TownMap, band: Band, horizontal: boolean): void {
-  if (band.sidewalk <= 0) return;
-  const a = band.at - band.sidewalk;
-  const b = band.at + band.width + band.sidewalk;
-  if (horizontal) fill(map, 0, a, map.cols, b, 'sidewalk');
-  else fill(map, a, 0, b, map.rows, 'sidewalk');
-}
-
-function paintRoad(map: TownMap, band: Band, horizontal: boolean): void {
-  const b = band.at + band.width;
-  if (horizontal) fill(map, 0, band.at, map.cols, b, band.surface);
-  else fill(map, band.at, 0, b, map.rows, band.surface);
-}
-
-function cellKind(map: TownMap, x: number, y: number): string {
-  const corners = [
-    map.vertices[`${x},${y}`],
-    map.vertices[`${x + 1},${y}`],
-    map.vertices[`${x + 1},${y + 1}`],
-    map.vertices[`${x},${y + 1}`],
-  ];
-  return corners.every((corner) => corner === corners[0]) ? corners[0] ?? 'grass' : 'mix';
-}
-
-function reservedCenter(map: TownMap): Set<string> {
+export function generateMap(kind: MapKind, seed = 1): TownMap {
+  const map = blankMap(MAP_SIZE, MAP_SIZE);
+  const rand = mulberry32(seed);
+  const theme = themeFor(kind);
+  const roads = new Set<string>();
   const taken = new Set<string>();
-  const x0 = Math.floor(map.cols / 2) - 1;
-  const y0 = Math.floor(map.rows / 2) - 1;
-  for (let x = x0; x <= x0 + 3; x++) {
-    for (let y = y0; y <= y0 + 3; y++) taken.add(`${x},${y}`);
-  }
-  return taken;
-}
 
-function canPlace(map: TownMap, taken: Set<string>, gx: number, gy: number, fw: number, fh: number): boolean {
-  for (let x = gx; x < gx + fw; x++) {
-    for (let y = gy; y < gy + fh; y++) {
-      if (x < 0 || y < 0 || x >= map.cols || y >= map.rows) return false;
-      if (taken.has(`${x},${y}`)) return false;
+  for (let x = 0; x < map.cols; x++) {
+    for (let y = 0; y < map.rows; y++) {
+      const k = rand();
+      const name = k < 0.6 ? theme.paving[0] : theme.paving[1 + Math.floor(rand() * (theme.paving.length - 1))];
+      setGround(map, x, y, pieceId(name ?? 'Ground A1', randomDir(rand)));
     }
   }
+  const alongX = new Set<string>();
+  const alongY = new Set<string>();
+  for (const road of theme.alongX) paintRoad(map, alongX, road, 'x');
+  for (const road of theme.alongY) paintRoad(map, alongY, road, 'y');
+  // Where roads cross, the lines stop: plain asphalt.
+  for (const key of alongX) {
+    if (!alongY.has(key)) continue;
+    const [x, y] = key.split(',').map(Number) as [number, number];
+    setGround(map, x, y, pieceId('Ground B1', 'N'));
+  }
+  for (const key of [...alongX, ...alongY]) roads.add(key);
+
+  // Keep the middle open: the player starts there.
+  const mid = Math.floor(MAP_SIZE / 2);
+  for (let x = mid - 2; x <= mid + 1; x++) for (let y = mid - 2; y <= mid + 1; y++) taken.add(cellKey(x, y));
+
+  placeBuildings(map, roads, taken, theme, rand);
+  placeCars(map, roads, taken, theme, rand);
+  if (theme.lamps) placeLamps(map, roads, taken, theme, rand);
+  placeScatter(map, roads, taken, 'props', catalog.bases.props.filter((b) => b.startsWith('Object')), theme.props, rand);
+  placeScatter(map, roads, taken, 'flora', ['Tree A1'], theme.trees, rand);
+  placeScatter(map, roads, taken, 'flora', floraOf(/^Flora [ABE]\d+$/), theme.weeds, rand, true);
+  placeSplats(map, theme, rand);
+  return map;
+}
+
+function floraOf(re: RegExp): string[] {
+  return catalog.bases.flora.filter((b) => re.test(b));
+}
+
+function randomDir(rand: () => number): Dir {
+  return (['N', 'E', 'S', 'W'] as const)[Math.floor(rand() * 4)] ?? 'N';
+}
+
+/**
+ * Asphalt with an edge line on each side and a centre line down the middle row.
+ * A road along x runs through rows `at`.., along y through columns.
+ */
+function paintRoad(map: TownMap, roads: Set<string>, road: Road, axis: 'x' | 'y'): void {
+  const len = axis === 'x' ? map.cols : map.rows;
+  const centre = road.width % 2 === 1 ? road.at + (road.width - 1) / 2 : -1;
+  for (let i = 0; i < len; i++) {
+    for (let j = road.at; j < road.at + road.width; j++) {
+      const [x, y] = axis === 'x' ? [i, j] : [j, i];
+      if (x >= map.cols || y >= map.rows) continue;
+      let id = pieceId('Ground B1', 'N');
+      // Line pieces: an edge line on the first and last lane, a double yellow in the middle.
+      if (j === road.at) id = pieceId('Ground B4', EDGE_DIR[axis === 'x' ? 'n' : 'w'] ?? 'N');
+      else if (j === road.at + road.width - 1) id = pieceId('Ground B4', EDGE_DIR[axis === 'x' ? 's' : 'e'] ?? 'N');
+      else if (j === centre) id = pieceId(road.width >= 5 ? 'Ground B2' : 'Ground B7', axis === 'x' ? 'E' : 'N');
+      setGround(map, x, y, id);
+      roads.add(cellKey(x, y));
+    }
+  }
+}
+
+function free(map: TownMap, roads: Set<string>, taken: Set<string>, x: number, y: number): boolean {
+  return x >= 0 && y >= 0 && x < map.cols && y < map.rows && !roads.has(cellKey(x, y)) && !taken.has(cellKey(x, y));
+}
+
+/** Wall pieces of one family that stand on exactly these edges. */
+function wallsFor(family: string, edges: string): string[] {
+  const re = new RegExp(`^Wall ${family}\\d+$`);
+  const out: string[] = [];
+  for (const base of catalog.bases.walls) {
+    if (!re.test(base)) continue;
+    for (const dir of ['N', 'E', 'S', 'W'] as const) {
+      if (wallEdges(base, dir) === edges) out.push(pieceId(base, dir));
+    }
+  }
+  return out;
+}
+
+function addPiece(map: TownMap, cat: ObjCat, id: string, gx: number, gy: number): boolean {
+  const name = id.slice(0, -2);
+  const dir = id.slice(-1) as Dir;
+  if (!catalog.pieces[id] || !placementOk(map, cat, name, dir, gx, gy)) return false;
+  map.objects.push({ cat, name, dir, gx, gy });
   return true;
 }
 
-function take(taken: Set<string>, gx: number, gy: number, fw: number, fh: number): void {
-  for (let x = gx; x < gx + fw; x++) {
-    for (let y = gy; y < gy + fh; y++) taken.add(`${x},${y}`);
-  }
-}
-
-/** `flip` mirrors the piece (west–east instead of north–south), which swaps its footprint. */
-function placeObject(map: TownMap, taken: Set<string>, cat: ObjCat, name: string, gx: number, gy: number, flip = false): boolean {
-  const [a, b] = FOOT[name] ?? [1, 1];
-  const [fw, fh] = flip ? [b, a] : [a, b];
-  if (!canPlace(map, taken, gx, gy, fw, fh)) return false;
-  map.objects.push(flip ? { cat, name, gx, gy, flip } : { cat, name, gx, gy });
-  take(taken, gx, gy, fw, fh);
-  return true;
-}
-
-const coin = (rand: () => number) => rand() < 0.5;
-
-function placeWall(map: TownMap, taken: Set<string>, gx: number, gy: number, type: WallType, gate: 'x' | 'y' | null = null): boolean {
-  if (!canPlace(map, taken, gx, gy, 1, 1)) return false;
-  map.walls.push({ gx, gy, type, gate });
-  take(taken, gx, gy, 1, 1);
-  return true;
-}
-
-function spots(map: TownMap, taken: Set<string>, kinds: Set<string>, fw: number, fh: number): { x: number; y: number }[] {
-  const found: { x: number; y: number }[] = [];
-  for (let y = 1; y < map.rows - fh; y++) {
-    for (let x = 1; x < map.cols - fw; x++) {
-      let ok = canPlace(map, taken, x, y, fw, fh);
-      for (let ix = 0; ok && ix < fw; ix++) {
-        for (let iy = 0; ok && iy < fh; iy++) ok = kinds.has(cellKind(map, x + ix, y + iy));
+/**
+ * Open-roofed ruins: a floor, walls on the outer edges of the rim cells, and a gap or two
+ * for a doorway so nothing gets shut in.
+ */
+function placeBuildings(map: TownMap, roads: Set<string>, taken: Set<string>, theme: Theme, rand: () => number): void {
+  let placed = 0;
+  for (let attempt = 0; attempt < 400 && placed < theme.buildings; attempt++) {
+    const w = 3 + Math.floor(rand() * 4);
+    const h = 3 + Math.floor(rand() * 4);
+    const x0 = Math.floor(rand() * (map.cols - w));
+    const y0 = Math.floor(rand() * (map.rows - h));
+    let ok = true;
+    // One cell of open ground all round, so the sidewalk and alleys stay walkable.
+    for (let x = x0 - 1; x <= x0 + w && ok; x++) {
+      for (let y = y0 - 1; y <= y0 + h && ok; y++) {
+        if (x < 0 || y < 0 || x >= map.cols || y >= map.rows) continue;
+        if (!free(map, roads, taken, x, y)) ok = false;
       }
-      if (ok) found.push({ x, y });
     }
-  }
-  return found;
-}
-
-function placeBuildings(map: TownMap, taken: Set<string>, theme: Theme, rand: () => number): void {
-  const ground = new Set(theme.fields === 'rubble' ? ['lot', 'grass', 'dirt', 'rubble'] : ['lot', 'grass', 'dirt']);
-  const bag = shuffle(spots(map, taken, ground, 2, 2), rand);
-  let houses = theme.houses;
-  let stores = theme.stores;
-  for (const spot of bag) {
-    if (houses <= 0 && stores <= 0) break;
-    const store = stores > 0 && (houses <= 0 || rand() < 0.45);
-    const group = store ? 'store' : 'house';
-    if (store) stores -= 1;
-    else houses -= 1;
-    const roll = rand();
-    const state = roll < theme.ruined * 0.45 ? 'ruined' : roll < theme.ruined ? 'damaged' : 'intact';
-    placeObject(map, taken, 'buildings', `${group}_${state}`, spot.x, spot.y, coin(rand));
-  }
-}
-
-function placeCars(map: TownMap, taken: Set<string>, theme: Theme, rand: () => number): void {
-  const names = ['car_wreck', 'car_burnt', 'car_flipped'];
-  // Cars are 2x1; mirrored ones are 1x2, so gather open spots for both facings.
-  const ground = new Set(['asphalt', 'dirt']);
-  const bag = shuffle(
-    [
-      ...spots(map, taken, ground, 2, 1).map((spot) => ({ ...spot, flip: false })),
-      ...spots(map, taken, ground, 1, 2).map((spot) => ({ ...spot, flip: true })),
-    ],
-    rand,
-  );
-  let left = theme.cars;
-  for (const spot of bag) {
-    if (left <= 0) break;
-    const name = names[Math.floor(rand() * names.length)] ?? 'car_wreck';
-    if (placeObject(map, taken, 'vehicles', name, spot.x, spot.y, spot.flip)) left -= 1;
-  }
-}
-
-function placeProps(map: TownMap, taken: Set<string>, theme: Theme, rand: () => number): void {
-  const names = ['crate_closed', 'crate_open', 'barrels', 'tyres', 'dumpster', 'lamp_bent', 'drum_fire', 'jersey', 'rubble'];
-  const bag = shuffle(spots(map, taken, new Set(['sidewalk', 'lot', 'grass', 'dirt', 'rubble', 'mix']), 1, 1), rand);
-  let left = theme.props;
-  for (const spot of bag) {
-    if (left <= 0) break;
-    if (rand() > 0.35) continue;
-    const name = names[Math.floor(rand() * names.length)] ?? 'crate_closed';
-    if (placeObject(map, taken, 'props', name, spot.x, spot.y, coin(rand))) left -= 1;
-  }
-}
-
-function placeDecals(map: TownMap, theme: Theme, rand: () => number): void {
-  const names = ['decal_blood', 'decal_oil', 'decal_crack', 'decal_scorch', 'decal_skid', 'decal_litter'];
-  for (let i = 0; i < theme.decals; i++) {
-    const name = names[Math.floor(rand() * names.length)] ?? 'decal_litter';
-    const decal = {
-      name,
-      gx: 1 + rand() * (map.cols - 2),
-      gy: 1 + rand() * (map.rows - 2),
-    };
-    map.decals.push(coin(rand) ? { ...decal, flip: true } : decal);
-  }
-}
-
-function placeMarks(map: TownMap, theme: Theme): void {
-  for (const band of theme.horizontal) {
-    const row = band.at + Math.floor(band.width / 2);
-    for (let x = 1; x < map.cols - 1; x += 2) {
-      if (cellKind(map, x, row) !== band.surface) continue;
-      const crossing = band.surface === 'asphalt' && theme.vertical.some((vert) => x >= vert.at - 1 && x <= vert.at + vert.width);
-      map.marks.push({ name: crossing ? 'road_zebra_x' : 'road_lane_x', gx: x, gy: row });
-    }
-    if (band.surface !== 'asphalt') continue;
-    for (const vert of theme.vertical) {
-      const stopX = vert.at - 2;
-      if (stopX > 0 && cellKind(map, stopX, row) === 'asphalt') map.marks.push({ name: 'road_stop_x', gx: stopX, gy: row });
-    }
-  }
-  for (const band of theme.vertical) {
-    const col = band.at + Math.floor(band.width / 2);
-    for (let y = 1; y < map.rows - 1; y += 2) {
-      if (cellKind(map, col, y) !== band.surface) continue;
-      if (map.marks.some((mark) => mark.gx === col && mark.gy === y)) continue;
-      map.marks.push({ name: 'road_lane_y', gx: col, gy: y });
-    }
-  }
-}
-
-function placeFence(map: TownMap, taken: Set<string>): void {
-  const road = (x: number, y: number) => {
-    const kind = cellKind(map, x, y);
-    return kind === 'dirt' || kind === 'asphalt';
-  };
-  for (let x = 2; x <= 16; x++) {
-    if (!road(x, 2)) placeWall(map, taken, x, 2, 'chain');
-    if (!road(x, 16)) placeWall(map, taken, x, 16, 'chain', x === 9 ? 'x' : null);
-  }
-  for (let y = 3; y <= 15; y++) {
-    if (!road(2, y)) placeWall(map, taken, 2, y, 'chain');
-    if (!road(16, y)) placeWall(map, taken, 16, y, 'chain');
-  }
-}
-
-function placeStreetBlock(map: TownMap, taken: Set<string>, rand: () => number): void {
-  const type: WallType = rand() < 0.5 ? 'sand' : 'plank';
-  const run = 7;
-  let chosen: { x: number; y: number } | null = null;
-  for (let y = 2; y < map.rows - 2 && !chosen; y++) {
-    for (let x = 2; x < map.cols - run; x++) {
-      let open = true;
-      let onRoad = false;
-      for (let i = 0; i < run; i++) {
-        if (!canPlace(map, taken, x + i, y, 1, 1)) open = false;
-        const kind = cellKind(map, x + i, y);
-        if (kind === 'asphalt' || kind === 'dirt') onRoad = true;
+    if (!ok) continue;
+    const family = theme.walls[Math.floor(rand() * theme.walls.length)] ?? 'A';
+    const plain: Record<string, string[]> = {};
+    for (const e of ['n', 'e', 's', 'w']) plain[e] = wallsFor(family, e);
+    if (Object.values(plain).some((list) => list.length === 0)) continue;
+    // Each side mostly uses one piece, with others mixed in for windows and damage.
+    const main: Record<string, string> = {};
+    for (const e of Object.keys(plain)) main[e] = pick(plain[e] ?? [], rand);
+    const floor = pick(['Ground C1', 'Ground D1', 'Ground A3', 'Ground A4'], rand);
+    const floorDir = randomDir(rand);
+    const rim: { x: number; y: number; edges: string }[] = [];
+    for (let x = x0; x < x0 + w; x++) {
+      for (let y = y0; y < y0 + h; y++) {
+        setGround(map, x, y, pieceId(floor, floorDir));
+        taken.add(cellKey(x, y));
+        const edges = `${y === y0 ? 'n' : ''}${x === x0 + w - 1 ? 'e' : ''}${y === y0 + h - 1 ? 's' : ''}${x === x0 ? 'w' : ''}`;
+        if (edges) rim.push({ x, y, edges });
       }
-      if (open && onRoad) {
-        chosen = { x, y };
-        break;
+    }
+    for (let x = x0 - 1; x <= x0 + w; x++) {
+      taken.add(cellKey(x, y0 - 1));
+      taken.add(cellKey(x, y0 + h));
+    }
+    for (let y = y0 - 1; y <= y0 + h; y++) {
+      taken.add(cellKey(x0 - 1, y));
+      taken.add(cellKey(x0 + w, y));
+    }
+    const sides = rim.filter((c) => c.edges.length === 1);
+    const doors = new Set<number>();
+    const doorCount = 1 + (rand() < 0.5 ? 1 : 0);
+    for (let i = 0; i < doorCount && sides.length; i++) doors.add(Math.floor(rand() * sides.length));
+    sides.forEach((c, i) => {
+      if (doors.has(i)) c.edges = '';
+    });
+    for (const c of rim) {
+      if (!c.edges) continue;
+      if (c.edges.length === 2) {
+        const corner = wallsFor(family, c.edges);
+        if (corner.length && addPiece(map, 'walls', pick(corner, rand), c.x, c.y)) continue;
+        for (const e of c.edges) addPiece(map, 'walls', main[e] ?? '', c.x, c.y);
+        continue;
+      }
+      const list = plain[c.edges] ?? [];
+      const id = rand() < 0.7 ? main[c.edges] : pick(list, rand);
+      addPiece(map, 'walls', id ?? '', c.x, c.y);
+      if (rand() < 0.12) {
+        const ivy = floraOf(/^Flora [DG]\d+$/);
+        addPiece(map, 'flora', pieceId(pick(ivy, rand), EDGE_DIR[c.edges] ?? 'N'), c.x, c.y);
+      }
+    }
+    placed++;
+  }
+}
+
+/** Wrecks parked in the road, lengthwise. Cars cover 2 x 2 cells. */
+function placeCars(map: TownMap, roads: Set<string>, taken: Set<string>, theme: Theme, rand: () => number): void {
+  const cars = catalog.bases.vehicles;
+  if (!cars.length) return;
+  let placed = 0;
+  for (let attempt = 0; attempt < 300 && placed < theme.cars; attempt++) {
+    const x = Math.floor(rand() * (map.cols - 1));
+    const y = Math.floor(rand() * (map.rows - 1));
+    const cells = [cellKey(x, y), cellKey(x + 1, y), cellKey(x, y + 1), cellKey(x + 1, y + 1)];
+    if (!cells.every((k) => roads.has(k) && !taken.has(k))) continue;
+    const alongX = roads.has(cellKey(x - 1, y)) && roads.has(cellKey(x + 2, y));
+    const name = pick(cars, rand);
+    // Models differ in which facings run along x, so read it off each facing's collision.
+    const lengthwise = (['N', 'E', 'S', 'W'] as const).filter((d) => {
+      const b = catalog.pieces[pieceId(name, d)]?.boxes[0];
+      if (!b) return false;
+      const along = b.x1 - b.x0 > b.y1 - b.y0;
+      return along === alongX;
+    });
+    const dirs: Dir[] = lengthwise.length ? lengthwise : ['N', 'E', 'S', 'W'];
+    if (addPiece(map, 'vehicles', pieceId(name, pick(dirs, rand)), x, y)) {
+      for (const k of cells) taken.add(k);
+      placed++;
+    }
+  }
+}
+
+/** Street lamps along the roadside, every few cells. */
+function placeLamps(map: TownMap, roads: Set<string>, taken: Set<string>, theme: Theme, rand: () => number): void {
+  for (const road of theme.alongX) {
+    for (let x = 2; x < map.cols; x += 6) {
+      for (const y of [road.at - 1, road.at + road.width]) {
+        if (free(map, roads, taken, x, y) && addPiece(map, 'props', pieceId(pick(['StreetLamp 1', 'StreetLamp 2'], rand), y < road.at ? 'W' : 'E'), x, y)) taken.add(cellKey(x, y));
       }
     }
   }
-  if (!chosen) return;
-  const gate = chosen.x + Math.floor(run / 2);
-  for (let x = chosen.x; x < chosen.x + run; x++) placeWall(map, taken, x, chosen.y, type, x === gate ? 'x' : null);
-}
-
-function placeCamp(map: TownMap, taken: Set<string>, large: boolean, rand: () => number): void {
-  const w = large ? 11 : 7;
-  const h = large ? 9 : 6;
-  const open = (x: number, y: number) => {
-    return cellKind(map, x, y) !== 'asphalt' && canPlace(map, taken, x, y, 1, 1);
-  };
-  let x0 = -1;
-  let y0 = -1;
-  for (let y = 1; y < map.rows - h - 1 && x0 < 0; y++) {
-    for (let x = 1; x < map.cols - w - 1; x++) {
-      let fits = true;
-      for (let iy = 0; fits && iy < h; iy++) {
-        for (let ix = 0; fits && ix < w; ix++) fits = open(x + ix, y + iy);
-      }
-      if (fits) {
-        x0 = x;
-        y0 = y;
-        break;
+  for (const road of theme.alongY) {
+    for (let y = 2; y < map.rows; y += 6) {
+      for (const x of [road.at - 1, road.at + road.width]) {
+        if (free(map, roads, taken, x, y) && addPiece(map, 'props', pieceId(pick(['StreetLamp 1', 'StreetLamp 2'], rand), x < road.at ? 'S' : 'N'), x, y)) taken.add(cellKey(x, y));
       }
     }
   }
-  if (x0 < 0) return;
-  const x1 = x0 + w - 1;
-  const y1 = y0 + h - 1;
-  const gate = x0 + Math.floor(w / 2);
-  for (let x = x0; x <= x1; x++) {
-    placeWall(map, taken, x, y0, 'plank');
-    placeWall(map, taken, x, y1, 'plank', x === gate ? 'x' : null);
-  }
-  for (let y = y0 + 1; y < y1; y++) {
-    placeWall(map, taken, x0, y, 'plank');
-    placeWall(map, taken, x1, y, 'plank');
-  }
-  // These pieces have square footprints, so mirroring them keeps the layout.
-  placeObject(map, taken, 'camp', 'tent', x0 + 1, y0 + 1, coin(rand));
-  placeObject(map, taken, 'camp', 'tent', x0 + 4, y0 + 1, coin(rand));
-  placeObject(map, taken, 'camp', 'watchtower', x0 + 1, y0 + 4, coin(rand));
-  placeObject(map, taken, 'props', 'crate_closed', x0 + 4, y0 + 4, coin(rand));
-  placeObject(map, taken, 'props', 'barrels', x0 + 5, y0 + 4, coin(rand));
-  if (large) {
-    placeObject(map, taken, 'camp', 'tent', x0 + 7, y0 + 4, coin(rand));
-    for (let x = x0; x <= x1; x++) placeObject(map, taken, 'camp', 'spikes', x, y0 > 1 ? y0 - 1 : y1 + 1);
+}
+
+function placeScatter(
+  map: TownMap,
+  roads: Set<string>,
+  taken: Set<string>,
+  cat: ObjCat,
+  names: string[],
+  count: number,
+  rand: () => number,
+  passable = false,
+): void {
+  if (!names.length) return;
+  let placed = 0;
+  for (let attempt = 0; attempt < count * 20 && placed < count; attempt++) {
+    const x = Math.floor(rand() * map.cols);
+    const y = Math.floor(rand() * map.rows);
+    // Weeds don't block, so they may grow anywhere off the road.
+    const open = passable ? !roads.has(cellKey(x, y)) : free(map, roads, taken, x, y);
+    if (!open) continue;
+    if (addPiece(map, cat, pieceId(pick(names, rand), randomDir(rand)), x, y)) {
+      if (!passable) taken.add(cellKey(x, y));
+      placed++;
+    }
   }
 }
 
-function shuffle<T>(items: T[], rand: () => number): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    const a = copy[i];
-    const b = copy[j];
-    if (a === undefined || b === undefined) continue;
-    copy[i] = b;
-    copy[j] = a;
+function placeSplats(map: TownMap, theme: Theme, rand: () => number): void {
+  const names = catalog.bases.decals;
+  if (!names.length) return;
+  for (let i = 0; i < theme.splats; i++) {
+    map.decals.push({
+      name: pick(names, rand),
+      dir: randomDir(rand),
+      gx: Math.round(rand() * (map.cols - 1) * 10) / 10,
+      gy: Math.round(rand() * (map.rows - 1) * 10) / 10,
+    });
   }
-  return copy;
+}
+
+function pick<T>(items: readonly T[], rand: () => number): T {
+  return items[Math.floor(rand() * items.length)] as T;
 }
 
 function mulberry32(seed: number): () => number {
-  let state = seed >>> 0;
+  let a = seed >>> 0;
   return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-function clamp(value: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, value));
 }

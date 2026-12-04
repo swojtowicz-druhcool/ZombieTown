@@ -1373,6 +1373,18 @@ input:focus-visible {
   bottom: 0.3em;
 }
 
+/* Tileset pieces sit at the bottom of a tall 1:2 canvas: zoom in on that part. */
+.palette.kit button,
+.coll-palette.palette button {
+  background-size: 110% auto;
+  background-position: center 96%;
+}
+
+.palette.kit button.tile {
+  background-size: 92% auto;
+  background-position: center 96%;
+}
+
 .palette button.sel {
   border-color: var(--toxic);
   box-shadow: 0 0 0 2px var(--toxic), 0 0 1em -0.2em var(--toxic-glow);

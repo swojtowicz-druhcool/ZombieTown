@@ -7,7 +7,8 @@
     "build": "tsc --noEmit && vite build",
     "start": "node server.mjs",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types scripts/terrain-check.ts"
+    "assets": "node scripts/build-assets.mjs",
+    "test": "esbuild scripts/asset-check.ts --bundle --platform=node --format=esm --outfile=dist/asset-check.mjs --log-level=warning && node dist/asset-check.mjs"
   },
   "engines": {
     "node": ">=20"

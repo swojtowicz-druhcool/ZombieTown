@@ -2,8 +2,8 @@
 //   npx esbuild scripts/collision-check.ts --bundle --platform=node --format=esm --outfile=dist/collision-check.mjs && node dist/collision-check.mjs
 import { catalog } from '../src/catalog.ts';
 import { collision } from '../src/collision.ts';
-import { fits, inHazard, indexMap } from '../src/mapdata.ts';
-import type { TownMap } from '../src/types.ts';
+import { fits, indexMap, placementOk } from '../src/mapdata.ts';
+import type { Piece, TownMap } from '../src/types.ts';
 
 let failed = 0;
 const check = (ok: boolean, msg: string) => {
@@ -13,50 +13,60 @@ const check = (ok: boolean, msg: string) => {
   }
 };
 
-const def = (footprint: [number, number]) => ({ file: 'x.png', size: [1, 1] as [number, number], anchor: [0, 0] as [number, number], footprint });
-catalog.objects.vehicles = { car: def([2, 1]) };
-catalog.objects.camp = { spikes: def([1, 1]) };
-catalog.walls = { plank_post: def([1, 1]), plank_gate_x: def([1, 1]) };
-
-const map: TownMap = {
-  version: 1,
-  cols: 10,
-  rows: 10,
-  vertices: {},
-  marks: [],
-  decals: [],
-  objects: [
-    { cat: 'vehicles', name: 'car', gx: 2, gy: 2 },
-    { cat: 'vehicles', name: 'car', gx: 6, gy: 2, flip: true },
-    { cat: 'camp', name: 'spikes', gx: 5, gy: 7 },
-  ],
-  walls: [{ gx: 8, gy: 8, type: 'plank', gate: null }],
+const def = (cat: Piece['cat'], base: string, dir: Piece['dir'], footprint: [number, number], boxes: Piece['boxes'], edges?: string): Piece => ({
+  cat,
+  base,
+  dir,
+  file: 'x.png',
+  size: [128 * footprint[0], 256 * footprint[0]],
+  anchor: [64, 176],
+  footprint,
+  boxes,
+  edges,
+});
+catalog.pieces = {
+  car_N: def('vehicles', 'car', 'N', [2, 2], [{ x0: 0, y0: 0.7, x1: 2, y1: 1.3 }]),
+  wall_N: def('walls', 'wall', 'N', [1, 1], [{ x0: 0.8, y0: 0, x1: 1, y1: 1 }], 'e'),
+  wall_W: def('walls', 'wall', 'W', [1, 1], [{ x0: 0, y0: 0, x1: 1, y1: 0.2 }], 'n'),
+  crate_N: def('props', 'crate', 'N', [1, 1], []),
 };
 
-// Default: the whole footprint blocks.
+const map: TownMap = {
+  version: 2,
+  tileset: 'test',
+  cols: 10,
+  rows: 10,
+  ground: {},
+  decals: [],
+  objects: [
+    { cat: 'vehicles', name: 'car', dir: 'N', gx: 2, gy: 2 },
+    { cat: 'walls', name: 'wall', dir: 'N', gx: 8, gy: 8 },
+    { cat: 'props', name: 'crate', dir: 'N', gx: 5, gy: 5 },
+  ],
+};
+
+// Default: the boxes read from the sprite.
 let index = indexMap(map);
-check(!fits(3.5, 2.5, 0.2, index, 10, 10), 'default footprint blocks the car');
-check(!fits(6.5, 3.5, 0.2, index, 10, 10), 'mirrored car blocks its swapped footprint');
-check(fits(7.5, 2.5, 0.2, index, 10, 10), 'mirrored car leaves the unswapped cell free');
-check(!fits(8.5, 8.5, 0.2, index, 10, 10), 'wall post blocks');
-check(inHazard(index, 5.5, 7.5) && fits(5.5, 7.5, 0.2, index, 10, 10), 'spikes hurt but do not block');
+check(!fits(3, 3, 0.2, index, 10, 10), 'the car blocks its middle');
+check(fits(3, 2.3, 0.15, index, 10, 10), 'the car leaves its long sides free');
+check(!fits(8.9, 8.5, 0.15, index, 10, 10), 'a wall blocks its edge');
+check(fits(8.3, 8.5, 0.15, index, 10, 10), 'a wall leaves the rest of its cell free');
+check(fits(5.5, 5.5, 0.2, index, 10, 10), 'a piece with no boxes does not block');
 check(!fits(0.1, 5, 0.2, index, 10, 10), 'map edge blocks');
 
-// Custom: a thin box down the car's middle.
-collision.table['vehicles/car'] = [{ x0: 0.25, y0: 0.4, x1: 1.75, y1: 0.6 }];
-collision.table['barricades/plank_post'] = [];
+// Hand-drawn boxes win over the default.
+collision.table['vehicles/car_N'] = [{ x0: 0, y0: 0, x1: 2, y1: 2 }];
+collision.table['walls/wall_N'] = [];
 index = indexMap(map);
-check(fits(2.5, 2.1, 0.15, index, 10, 10), 'space beside the custom box is free');
-check(!fits(2.5, 2.5, 0.15, index, 10, 10), 'the custom box blocks');
-check(!fits(2.5, 2.25, 0.2, index, 10, 10), 'a circle touching the box is blocked');
-check(!fits(6.5, 2.5, 0.15, index, 10, 10), 'mirrored custom box is turned (x and y swap)');
-check(fits(6.1, 2.5, 0.08, index, 10, 10), 'mirrored custom box leaves its side free');
-check(fits(8.5, 8.5, 0.2, index, 10, 10), 'an empty list means no collision');
+check(!fits(3, 2.3, 0.15, index, 10, 10), 'a drawn box replaces the default');
+check(fits(8.9, 8.5, 0.15, index, 10, 10), 'an empty list means no collision');
 
-// A box reaching past the footprint still blocks the cell it spills into.
-collision.table['vehicles/car'] = [{ x0: 0, y0: 0, x1: 2, y1: 1.5 }];
-index = indexMap(map);
-check(!fits(3, 3.3, 0.1, index, 10, 10), 'box past the footprint blocks the next cell');
+// Walls on different edges of one cell can share it; the same edge can't.
+check(placementOk(map, 'walls', 'wall', 'W', 8, 8), 'a north wall fits beside an east wall');
+check(!placementOk(map, 'walls', 'wall', 'N', 8, 8), 'two east walls clash');
+check(!placementOk(map, 'vehicles', 'car', 'N', 3, 3), 'cars overlap');
+check(placementOk(map, 'props', 'crate', 'N', 3, 3), 'other categories may share a cell');
+check(!placementOk(map, 'vehicles', 'car', 'N', 9, 9), 'a 2x2 piece must stay on the map');
 
 if (failed) {
   console.error(`${failed} collision checks failed`);

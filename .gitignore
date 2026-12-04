@@ -4,5 +4,3 @@ dist
 *.tmp
 .claude/launch.json
 
-# Written by npm test (scripts/terrain-check.ts)
-maps/terrain-lab.json

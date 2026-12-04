@@ -1,5 +1,5 @@
 import type { CollisionBox } from './collision';
-import { gridToWorld } from './iso';
+import { ART, gridToWorld } from './iso';
 import type { SpriteDef } from './types';
 
 /** Samples per cell along each axis. */
@@ -54,11 +54,11 @@ export function guessBox(def: SpriteDef, img: HTMLImageElement, step: number, ma
   const px = alphaOf(img);
   if (!px) return null;
   const fp = def.footprint ?? [1, 1];
-  const sx = px.w / def.size[0];
-  const sy = px.h / def.size[1];
-  const a = gridToWorld(fp[0], fp[1]);
-  const left = a.x - def.anchor[0];
-  const top = a.y - def.anchor[1];
+  // Art is drawn ART times larger than its pixels, with its anchor on the footprint's north corner.
+  const sx = px.w / (def.size[0] * ART);
+  const sy = px.h / (def.size[1] * ART);
+  const left = -def.anchor[0] * ART;
+  const top = -def.anchor[1] * ART;
 
   const nx = (fp[0] + margin) * RES;
   const ny = (fp[1] + margin) * RES;

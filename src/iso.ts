@@ -1,10 +1,14 @@
 import type { Camera } from './types';
 
-/** Tile size of the @256 pack. Diamonds are 2:1. */
+/** World units per cell. Diamonds are 2:1. Gameplay distances are all in these units. */
 export const TW = 256;
 export const TH = 128;
 export const HW = TW / 2;
 export const HH = TH / 2;
+
+/** Width of one cell's diamond in the tileset art. Art is drawn ART times larger in world units. */
+export const ART_TW = 128;
+export const ART = TW / ART_TW;
 
 export interface View {
   w: number;
