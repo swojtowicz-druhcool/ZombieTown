@@ -4,6 +4,7 @@
 import gunsJson from '../data/guns.json';
 import perksJson from '../data/perks.json';
 import zombiesJson from '../data/zombies.json';
+import { platform } from './platform';
 
 // ---------- Guns ----------
 
@@ -229,6 +230,7 @@ export function setDefs<N extends DefName>(name: N, data: Defs[N]): string[] {
 
 /** Fetch the saved definitions, over the bundled ones. Quietly keeps the defaults offline. */
 export async function loadDefs(): Promise<void> {
+  if (!platform.server) return;
   await Promise.all(
     DEF_NAMES.map(async (name) => {
       try {

@@ -989,6 +989,8 @@ input:focus-visible {
 }
 
 #picker[hidden] { display: none; }
+/* No server to save to (the Android app, a static host): no new-level form. */
+#picker.play-only form.panel { display: none; }
 
 #picker .fog {
   position: absolute;

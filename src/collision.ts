@@ -1,4 +1,5 @@
 import { catalog } from './catalog';
+import { platform } from './platform';
 import type { ObjCat } from './types';
 
 /**
@@ -81,7 +82,8 @@ export function cleanTable(data: unknown): CollisionTable {
 }
 
 export async function loadCollision(): Promise<void> {
-  for (const url of ['/__collision', '/assets/collision.json']) {
+  const urls = platform.server ? ['/__collision', '/assets/collision.json'] : ['/assets/collision.json'];
+  for (const url of urls) {
     try {
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) continue;

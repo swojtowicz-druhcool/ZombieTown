@@ -72,6 +72,11 @@ export function unlockAudio(): void {
   if (ctx.state === 'suspended') void ctx.resume();
 }
 
+/** Silence everything while the app is put away; the next tap or resume starts it again. */
+export function suspendAudio(): void {
+  if (ctx?.state === 'running') void ctx.suspend();
+}
+
 async function loadVoices(ac: AudioContext): Promise<void> {
   for (const voice of Object.keys(POOLS) as Voice[]) {
     const list = await Promise.all(

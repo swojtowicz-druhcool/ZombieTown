@@ -7,6 +7,8 @@
     "build": "tsc --noEmit && vite build",
     "start": "node server.mjs",
     "preview": "vite preview",
+    "build:app": "npm run build && node scripts/build-app.mjs",
+    "android": "npm run build:app && npx cap sync android && npx cap open android",
     "assets": "node scripts/build-assets.mjs",
     "test": "esbuild scripts/asset-check.ts --bundle --platform=node --format=esm --outfile=dist/asset-check.mjs --log-level=warning && node dist/asset-check.mjs"
   },
@@ -14,9 +16,16 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/cli": "^9.1.0",
     "@fontsource/barlow-condensed": "^5.3.0",
     "@fontsource/creepster": "^5.3.0",
     "typescript": "^5.6.3",
     "vite": "^6.0.3"
+  },
+  "dependencies": {
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/preferences": "^9.0.2"
   }
 }

@@ -1,6 +1,7 @@
 import { useTileset } from './catalog';
 import { generateMap, tilesetOf, type MapKind } from './generate';
 import { isTownMap, normalizeMap } from './mapdata';
+import { platform } from './platform';
 import type { TownMap } from './types';
 
 export interface LevelInfo {
@@ -18,8 +19,12 @@ export function levelIdFromName(name: string): string | null {
   return id;
 }
 
+/** Without a server the maps come from the build: maps/index.json and maps/<id>.json. */
+const levelsUrl = () => (platform.server ? '/__levels' : '/maps/index.json');
+const mapUrl = (id: string) => (platform.server ? `/__map?id=${encodeURIComponent(id)}` : `/maps/${encodeURIComponent(id)}.json`);
+
 export async function fetchLevels(): Promise<LevelInfo[]> {
-  const res = await fetch('/__levels', { cache: 'no-store' });
+  const res = await fetch(levelsUrl(), { cache: 'no-store' });
   if (!res.ok) return [];
   const data: unknown = await res.json();
   if (!Array.isArray(data)) return [];
@@ -31,7 +36,7 @@ export async function fetchLevels(): Promise<LevelInfo[]> {
 }
 
 export async function fetchLevel(id: string): Promise<TownMap> {
-  const res = await fetch(`/__map?id=${encodeURIComponent(id)}`, { cache: 'no-store' });
+  const res = await fetch(mapUrl(id), { cache: 'no-store' });
   if (res.ok) {
     const data: unknown = await res.json();
     if (isTownMap(data)) return normalizeMap(data);
