@@ -13,9 +13,10 @@ export function levelUpScreen(game: Game, onTake: (perk: Perk) => void): HTMLEle
   let focus = selected;
 
   const wrap = document.createElement('div');
-  wrap.className = 'card-wrap levelup lu';
+  const relic = game.offerKind === 'relic';
+  wrap.className = `card-wrap levelup lu${relic ? ' relic' : ''}`;
   const title = document.createElement('h2');
-  title.innerHTML = `<small>Level ${game.level}</small>Level up!`;
+  title.innerHTML = relic ? '<small>A relic, from the big one</small>Trunk perk!' : `<small>Level ${game.level}</small>Level up!`;
   const panel = document.createElement('div');
   panel.className = 'lu-panel';
   const detail = document.createElement('div');
@@ -55,7 +56,7 @@ export function levelUpScreen(game: Game, onTake: (perk: Perk) => void): HTMLEle
     head.textContent = focus.name;
     const meta = document.createElement('small');
     meta.className = 'lu-meta';
-    meta.textContent = `${branch?.name ?? focus.branch} · ${focus.capstone ? 'capstone' : `tier ${focus.tier}`} · ${
+    meta.textContent = `${branch?.name ?? focus.branch} · ${focus.trunk ? 'trunk' : focus.capstone ? 'capstone' : `tier ${focus.tier}`} · ${
       Number.isFinite(focus.max) ? `rank ${rank}/${focus.max}` : rank ? `taken ×${rank}` : 'repeatable'
     }`;
     const desc = document.createElement('p');
@@ -68,9 +69,9 @@ export function levelUpScreen(game: Game, onTake: (perk: Perk) => void): HTMLEle
     const needs = missing(focus, game.ranks, game.level);
     if (st === 'offered') note.textContent = focus === selected ? 'Selected: press OK to take it' : 'On offer now: tap it below to pick it';
     else if (st === 'maxed') note.textContent = 'Fully ranked';
-    else if (st === 'open') note.textContent = 'Can be offered at a later level-up';
+    else if (st === 'open') note.textContent = focus.trunk ? 'Pick up a relic from an elite or boss to take it' : 'Can be offered at a later level-up';
     else if (st === 'taken') note.textContent = 'Taken. More ranks can be offered later';
-    else note.textContent = `Needs ${needs.join(', ')}`;
+    else note.textContent = `Needs ${needs.join(', ')}${focus.trunk ? ', then a relic from an elite or boss' : ''}`;
     detail.append(note);
     // Offers that lead here.
     const toward = offer.filter((p) => p !== focus && path.has(p.id));

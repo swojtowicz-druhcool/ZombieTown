@@ -39,6 +39,11 @@ export function pv(id: string, key: string): number {
   return PERK[id]?.values[key] ?? 0;
 }
 
+/** Trunk perks a relic can grant now: those whose requirements (the branch capstone) are met. */
+export function trunkOffer(ranks: Ranks, level: number): Perk[] {
+  return PERKS.filter((p) => p.trunk && canTake(p, ranks, level));
+}
+
 /** Choices a level-up offers. */
 export function offerSize(ranks: Ranks): number {
   return (ranks.options ?? 0) > 0 ? pv('options', 'choices') || defs.perks.offer.choices : defs.perks.offer.choices;
@@ -81,7 +86,7 @@ export function leadsTo(perk: Perk, ranks: Ranks, level: number): Lead[] {
 }
 
 export function rollOffer(ranks: Ranks, level: number, count: number): Perk[] {
-  const bag = PERKS.filter((p) => p.id !== 'vital' && canTake(p, ranks, level));
+  const bag = PERKS.filter((p) => p.id !== 'vital' && !p.trunk && canTake(p, ranks, level));
   const out: Perk[] = [];
   while (out.length < count && bag.length) {
     const [p] = bag.splice(Math.floor(Math.random() * bag.length), 1);

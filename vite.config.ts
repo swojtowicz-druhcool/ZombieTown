@@ -8,6 +8,7 @@ const assetRoot = path.resolve('assets');
 function contentType(file: string): string {
   if (file.endsWith('.png')) return 'image/png';
   if (file.endsWith('.json')) return 'application/json';
+  if (file.endsWith('.wav')) return 'audio/wav';
   if (file.endsWith('.html')) return 'text/html';
   return 'application/octet-stream';
 }

@@ -12,6 +12,7 @@ import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, lev
 import { icon, perkIcons } from './icons';
 import { levelUpScreen } from './levelUp';
 import { drawWorld, type DrawOpts } from './render';
+import { isMuted, setMuted, unlockAudio } from './sound';
 import { mountTouchControls } from './touch';
 import '@fontsource/creepster/400.css';
 import '@fontsource/barlow-condensed/500.css';
@@ -29,18 +30,19 @@ const hud = document.createElement('div');
 hud.id = 'hud';
 hud.innerHTML = `
   <div class="bar-row">
-    <span class="bar-ico hp-ico">${icon.heart}</span>
-    <div class="track" id="hp"><span></span><em></em></div>
+    <div class="hearts" id="hp"></div>
   </div>
   <div class="bar-row">
     <span class="lv-badge" id="lv">1</span>
     <div class="track" id="xp"><span></span></div>
   </div>
+  <div class="ammo" id="ammo"><span class="ammo-ico">${icon.mag}</span><b></b><i><span></span></i></div>
   <div class="chips">
     <span class="chip" id="mapname"></span>
     <span class="chip">${icon.clock}<b id="clock">00:00</b></span>
     <span class="chip kills">${icon.skull}<b id="kills">0</b></span>
     <span class="chip cash" title="Cash, kept between runs">${perkIcons.coin}<b id="cash">0</b></span>
+    <span class="chip relic" id="relic" hidden title="A relic: take a branch's capstone to unlock its trunk perk">${perkIcons.relic}<b>0</b></span>
   </div>
   <div class="stage-chip" id="stagechip">
     <span class="stage-n"></span><span class="stage-name"></span><b class="stage-left"></b>
@@ -78,6 +80,7 @@ dev.innerHTML = `
   <div class="dev-acts">
     <button type="button" data-act="skip">Skip stage</button>
     <button type="button" data-act="level">Level up</button>
+    <button type="button" data-act="relic">Give relic</button>
     <button type="button" data-act="kill">Kill all</button>
     <button type="button" data-act="heal">Full heal</button>
   </div>`;
@@ -91,6 +94,21 @@ loading.id = 'load';
 loading.innerHTML = `
   <div class="logo">Zombie<span>Town</span></div>
   <p class="loading-line">Waking the dead<i>.</i><i>.</i><i>.</i></p>`;
+const soundBtn = document.createElement('button');
+soundBtn.id = 'sound-btn';
+soundBtn.type = 'button';
+soundBtn.hidden = true;
+const syncSoundBtn = () => {
+  soundBtn.innerHTML = isMuted() ? icon.soundOff : icon.soundOn;
+  soundBtn.title = isMuted() ? 'Sound off (M)' : 'Sound on (M)';
+};
+syncSoundBtn();
+soundBtn.addEventListener('click', () => {
+  setMuted(!isMuted());
+  syncSoundBtn();
+});
+// Browsers start audio only after the player taps or presses a key.
+for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, unlockAudio, { capture: true });
 const levelsBtn = document.createElement('button');
 levelsBtn.id = 'levels-btn';
 levelsBtn.type = 'button';
@@ -127,7 +145,7 @@ picker.innerHTML = `
   </div>`;
 hud.hidden = true;
 hud.append(stats);
-phone.append(hud, stageBanner, bossBar, banner, modal, devBtn, dev, levelsBtn, picker, loading);
+phone.append(hud, stageBanner, bossBar, banner, modal, devBtn, soundBtn, dev, levelsBtn, picker, loading);
 const touch = mountTouchControls(phone, canvas);
 const armoryPanel = mountArmory(picker.querySelector('#armory') as HTMLElement);
 const gameEditor = mountGameEditor(document.body, () => armoryPanel.render());
@@ -162,6 +180,11 @@ window.addEventListener('keydown', (ev) => {
     dev.hidden = !dev.hidden;
     return;
   }
+  if (ev.code === 'KeyM' && !ev.repeat) {
+    setMuted(!isMuted());
+    syncSoundBtn();
+    return;
+  }
   if (ev.code === 'Space') ev.preventDefault();
   input.keys.add(ev.code);
   if ((ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') && !ev.repeat) input.dash = true;
@@ -194,6 +217,7 @@ dev.addEventListener('click', (ev) => {
   const act = btn.dataset.act;
   if (act === 'skip') game.skipStage();
   else if (act === 'level') game.levelUpNow();
+  else if (act === 'relic') game.giveRelic();
   else if (act === 'kill') game.killAll();
   else if (act === 'heal') game.hp = game.maxHp;
   btn.blur();
@@ -281,7 +305,7 @@ function syncStage(game: Game, view: View, dt: number): void {
     ['peak horde', String(game.peakZombies)],
     ['damage', `${Math.round(game.damageDealt)} · ${(game.damageDealt / Math.max(game.time, 1)).toFixed(1)}/s`],
     ['xp', `${Math.round(game.xpGained)} total · ${((game.xpGained / mins)).toFixed(0)}/min`],
-    ['player', `lv ${game.level} · ${Math.ceil(game.hp)}/${game.maxHp} hp`],
+    ['player', `lv ${game.level} · ${game.hp}/${game.maxHp} hearts`],
     ['gun', `${gunDef(game.gun).name} · ${(game.gs.damage * game.bulletDamage).toFixed(2)}×${game.shots} every ${game.fireInterval.toFixed(2)}s`],
     ['cash', `+${game.cashEarned} run · ${armory.cash} bank`],
     ['bullets', String(game.bullets.length)],
@@ -302,14 +326,20 @@ function syncUi(game: Game): void {
     !game.editing && !game.picking && !game.offer && !game.over && !game.cleared && !hud.hidden,
     game.rank('dash') > 0,
   );
-  const hp = hud.querySelector('#hp > span') as HTMLElement;
+  const hearts = hud.querySelector('#hp') as HTMLElement;
   const xp = hud.querySelector('#xp > span') as HTMLElement;
   const clock = hud.querySelector('#clock') as HTMLElement;
   const kills = hud.querySelector('#kills') as HTMLElement;
   const lv = hud.querySelector('#lv') as HTMLElement;
-  const hpText = hud.querySelector('#hp > em') as HTMLElement;
   const hint = hud.querySelector('#hint') as HTMLElement;
-  hp.style.width = `${Math.max(0, (100 * game.hp) / game.maxHp)}%`;
+  const heartKey = `${Math.max(0, game.hp)}/${game.maxHp}`;
+  if (hearts.dataset.key !== heartKey) {
+    const lost = Number(hearts.dataset.hp ?? game.hp) > game.hp;
+    hearts.dataset.key = heartKey;
+    hearts.dataset.hp = String(game.hp);
+    hearts.innerHTML = Array.from({ length: game.maxHp }, (_, i) => `<i class="heart${i < game.hp ? ' on' : ''}${lost && i === game.hp ? ' lost' : ''}">${icon.heart}</i>`).join('');
+  }
+  hearts.classList.toggle('grace', game.graceT > 0);
   xp.style.width = `${Math.max(0, Math.min(100, (100 * game.xp) / game.xpNext))}%`;
   const t = Math.floor(game.time);
   const mm = String(Math.floor(t / 60)).padStart(2, '0');
@@ -322,10 +352,22 @@ function syncUi(game: Game): void {
     kills.parentElement?.classList.add('pop');
   }
   lv.textContent = String(game.level);
+  const ammo = hud.querySelector('#ammo') as HTMLElement;
+  ammo.hidden = !game.clipSize;
+  if (game.clipSize) {
+    const reloading = game.reloadT > 0;
+    ammo.classList.toggle('reloading', reloading);
+    ammo.classList.toggle('low', !reloading && game.ammo <= Math.max(1, game.clipSize * 0.2));
+    (ammo.querySelector('b') as HTMLElement).textContent = reloading ? 'Reloading' : `${game.ammo} / ${game.clipSize}`;
+    const fill = reloading ? 1 - game.reloadT / game.reloadLen : game.ammo / game.clipSize;
+    (ammo.querySelector('i > span') as HTMLElement).style.width = `${Math.round(fill * 100)}%`;
+  }
+  const relicChip = hud.querySelector('#relic') as HTMLElement;
+  relicChip.hidden = !game.relicWaiting;
+  if (!relicChip.hidden) (relicChip.querySelector('b') as HTMLElement).textContent = game.relics > 1 ? `Relic ×${game.relics}` : 'Relic';
   const cash = hud.querySelector('#cash') as HTMLElement;
   if (cash.textContent !== String(armory.cash)) cash.textContent = String(armory.cash);
-  hpText.textContent = `${Math.max(0, Math.ceil(game.hp))} / ${game.maxHp}`;
-  hud.classList.toggle('low', game.hp / game.maxHp < 0.3);
+  hud.classList.toggle('low', game.hp <= 1);
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   hint.textContent = coarse
     ? `Drag the thumbstick to move${game.rank('dash') ? ' · tap Dash to dash' : ''} · guns fire on their own`
@@ -441,6 +483,7 @@ async function boot(): Promise<void> {
     if (game) game.picking = true;
     levelsBtn.hidden = true;
     devBtn.hidden = true;
+    soundBtn.hidden = true;
     dev.hidden = true;
     stats.hidden = true;
     bossBar.hidden = true;
@@ -624,6 +667,7 @@ async function boot(): Promise<void> {
       modal.hidden = true;
       picker.hidden = true;
       devBtn.hidden = false;
+      soundBtn.hidden = false;
       hud.hidden = false;
       levelsBtn.hidden = false;
     } catch (err) {

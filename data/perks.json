@@ -43,7 +43,7 @@
       "tier": 1,
       "icon": "bullet",
       "max": 5,
-      "desc": "Bullets hit harder: +{add} \u00d7 the gun's base damage per rank",
+      "desc": "Bullets hit harder: +{add} × the gun's base damage per rank",
       "values": {
         "add": 1
       }
@@ -128,6 +128,26 @@
       "capstone": true
     },
     {
+      "id": "doom",
+      "name": "Doomsday rounds",
+      "branch": "fire",
+      "tier": 5,
+      "icon": "meteor",
+      "max": 1,
+      "desc": "Every bullet deals {mult}× damage, and Executioner kills under {below%} health",
+      "values": {
+        "mult": 2,
+        "below": 0.3
+      },
+      "req": [
+        [
+          "exec",
+          1
+        ]
+      ],
+      "trunk": true
+    },
+    {
       "id": "rate",
       "name": "Trigger job",
       "branch": "gun",
@@ -149,6 +169,18 @@
       "desc": "+{more%} range, and bullets fly that far",
       "values": {
         "more": 0.25
+      }
+    },
+    {
+      "id": "reload",
+      "name": "Speed loader",
+      "branch": "gun",
+      "tier": 1,
+      "icon": "mag",
+      "max": 3,
+      "desc": "Reload {faster%} faster per rank",
+      "values": {
+        "faster": 0.2
       }
     },
     {
@@ -235,16 +267,37 @@
       "capstone": true
     },
     {
+      "id": "tempest",
+      "name": "Lead tempest",
+      "branch": "gun",
+      "tier": 5,
+      "icon": "tempest",
+      "max": 1,
+      "desc": "Every shot fires {extra} more bullets, and Bullet storm fires {bullets} bullets every {every}s",
+      "values": {
+        "extra": 2,
+        "bullets": 24,
+        "every": 2.5
+      },
+      "req": [
+        [
+          "storm",
+          1
+        ]
+      ],
+      "trunk": true
+    },
+    {
       "id": "hp",
       "name": "Field dressing",
       "branch": "surv",
       "tier": 1,
       "icon": "medkit",
-      "max": 5,
-      "desc": "+{max} max health and heal {heal}",
+      "max": 3,
+      "desc": "+{max} max heart and restore {heal}",
       "values": {
-        "max": 30,
-        "heal": 30
+        "max": 1,
+        "heal": 1
       }
     },
     {
@@ -254,9 +307,9 @@
       "tier": 1,
       "icon": "syringe",
       "max": 0,
-      "desc": "Heal {heal} health",
+      "desc": "Restore {heal} heart",
       "values": {
-        "heal": 35
+        "heal": 1
       }
     },
     {
@@ -266,9 +319,9 @@
       "tier": 2,
       "icon": "regen",
       "max": 3,
-      "desc": "Heal {perSec} health per second",
+      "desc": "Regain a heart every {every}s, divided by rank",
       "values": {
-        "perSec": 2
+        "every": 45
       },
       "req": [
         [
@@ -284,9 +337,9 @@
       "tier": 2,
       "icon": "shield",
       "max": 3,
-      "desc": "Take {less%} less damage from zombies",
+      "desc": "{chance%} chance per rank to shrug off a hit",
       "values": {
-        "less": 0.15
+        "chance": 0.15
       },
       "req": [
         [
@@ -302,9 +355,9 @@
       "tier": 3,
       "icon": "drop",
       "max": 2,
-      "desc": "Heal {heal} health per kill",
+      "desc": "Every {kills} kills restore a heart (half that at rank 2)",
       "values": {
-        "heal": 2
+        "kills": 80
       },
       "req": [
         [
@@ -336,9 +389,9 @@
       "tier": 4,
       "icon": "wind",
       "max": 1,
-      "desc": "Once per run, a killing blow leaves you at {hp%} health and throws zombies back",
+      "desc": "Once per run, a killing blow leaves you with {hp} heart and throws zombies back",
       "values": {
-        "hp": 0.5,
+        "hp": 1,
         "radius": 240
       },
       "req": [
@@ -352,6 +405,26 @@
         ]
       ],
       "capstone": true
+    },
+    {
+      "id": "phoenix",
+      "name": "Phoenix",
+      "branch": "surv",
+      "tier": 5,
+      "icon": "phoenix",
+      "max": 1,
+      "desc": "Second wind recharges {cd}s after it saves you, and you regain a heart every {every}s",
+      "values": {
+        "cd": 40,
+        "every": 15
+      },
+      "req": [
+        [
+          "wind",
+          1
+        ]
+      ],
+      "trunk": true
     },
     {
       "id": "speed",
@@ -372,9 +445,9 @@
       "tier": 2,
       "icon": "dodge",
       "max": 3,
-      "desc": "Take {less%} less damage while moving",
+      "desc": "{chance%} chance per rank to dodge a hit while moving",
       "values": {
-        "less": 0.1
+        "chance": 0.1
       },
       "req": [
         [
@@ -469,6 +542,26 @@
       "capstone": true
     },
     {
+      "id": "phantom",
+      "name": "Phantom",
+      "branch": "move",
+      "tier": 5,
+      "icon": "phantom",
+      "max": 1,
+      "desc": "Dash every {cd}s, and nothing can hurt you for {time}s after a dash",
+      "values": {
+        "cd": 1.2,
+        "time": 0.8
+      },
+      "req": [
+        [
+          "ghost",
+          1
+        ]
+      ],
+      "trunk": true
+    },
+    {
       "id": "magnet",
       "name": "Greedy",
       "branch": "scav",
@@ -508,7 +601,7 @@
       "max": 2,
       "desc": "Medkits drop more often (+{more%} a kill)",
       "values": {
-        "more": 0.04
+        "more": 0.006
       },
       "req": [
         [
@@ -542,9 +635,9 @@
       "tier": 3,
       "icon": "cross",
       "max": 1,
-      "desc": "Medkits heal {heal} and give +{boost%} speed for {time}s",
+      "desc": "Medkits restore {heal} hearts and give +{boost%} speed for {time}s",
       "values": {
-        "heal": 40,
+        "heal": 2,
         "boost": 0.3,
         "time": 3
       },
@@ -578,6 +671,26 @@
         ]
       ],
       "capstone": true
+    },
+    {
+      "id": "midas",
+      "name": "Midas touch",
+      "branch": "scav",
+      "tier": 5,
+      "icon": "crown",
+      "max": 1,
+      "desc": "+{more%} xp from gems, and kills pay {cash}× cash",
+      "values": {
+        "more": 1,
+        "cash": 2
+      },
+      "req": [
+        [
+          "jackpot",
+          1
+        ]
+      ],
+      "trunk": true
     },
     {
       "id": "orbit",
@@ -684,6 +797,28 @@
         ]
       ],
       "capstone": true
+    },
+    {
+      "id": "zero",
+      "name": "Absolute zero",
+      "branch": "tech",
+      "tier": 5,
+      "icon": "zero",
+      "max": 1,
+      "desc": "Cryo nova pulses every {every}s, freezes zombies for {time}s and deals {damage} × your damage",
+      "values": {
+        "every": 5,
+        "time": 2.5,
+        "slow": 0.9,
+        "damage": 6
+      },
+      "req": [
+        [
+          "nova",
+          1
+        ]
+      ],
+      "trunk": true
     }
   ]
 }

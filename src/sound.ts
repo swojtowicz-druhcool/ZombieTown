@@ -1,0 +1,198 @@
+// Sound effects. Zombie voices are recordings (assets/sounds/zombies, CC0, see CREDITS.md);
+// gunshots are made here from filtered noise and a low thump, so each gun can sound its own.
+// Everything is a no-op where there is no Web Audio (the balance sim runs the game in Node).
+
+const MUTE_KEY = 'zombietown-mute';
+
+/** Which recordings play for what. Numbers are assets/sounds/zombies/zombie-N.wav. */
+const POOLS = {
+  groan: [15, 16, 17, 18, 20, 21, 23],
+  attack: [1, 2, 3, 4, 5, 6, 7, 22, 24],
+  death: [8, 9, 10, 11, 12, 13, 14, 19],
+} as const;
+export type Voice = keyof typeof POOLS;
+
+/** Most of each voice playing at once, and the least gap between two starts, in seconds. */
+const LIMITS: Record<Voice, { voices: number; gap: number; vol: number }> = {
+  groan: { voices: 2, gap: 0.9, vol: 0.35 },
+  attack: { voices: 2, gap: 0.25, vol: 0.6 },
+  death: { voices: 3, gap: 0.12, vol: 0.4 },
+};
+
+export type GunSound = 'rifle' | 'shotgun' | 'sniper';
+
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+let noise: AudioBuffer | null = null;
+const buffers: Partial<Record<Voice, AudioBuffer[]>> = {};
+const playing: Record<Voice, number> = { groan: 0, attack: 0, death: 0 };
+const lastStart: Record<Voice, number> = { groan: -9, attack: -9, death: -9 };
+let lastShot = -9;
+
+function loadMuted(): boolean {
+  try {
+    return localStorage.getItem(MUTE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+let muted = typeof localStorage === 'undefined' ? true : loadMuted();
+
+export function isMuted(): boolean {
+  return muted;
+}
+
+export function setMuted(value: boolean): void {
+  muted = value;
+  try {
+    localStorage.setItem(MUTE_KEY, value ? '1' : '0');
+  } catch {
+    /* the choice still holds for this visit */
+  }
+  if (master && ctx) master.gain.setTargetAtTime(value ? 0 : 0.8, ctx.currentTime, 0.02);
+}
+
+/** Start audio. Browsers only allow it after a tap or key press, so this runs on the first one. */
+export function unlockAudio(): void {
+  if (typeof AudioContext === 'undefined') return;
+  if (!ctx) {
+    ctx = new AudioContext();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 0.8;
+    // A gentle limiter so a big fight doesn't clip.
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 6;
+    master.connect(comp).connect(ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    void loadVoices(ctx);
+  }
+  if (ctx.state === 'suspended') void ctx.resume();
+}
+
+async function loadVoices(ac: AudioContext): Promise<void> {
+  for (const voice of Object.keys(POOLS) as Voice[]) {
+    const list = await Promise.all(
+      POOLS[voice].map(async (n) => {
+        try {
+          const res = await fetch(`/assets/sounds/zombies/zombie-${n}.wav`);
+          return await ac.decodeAudioData(await res.arrayBuffer());
+        } catch {
+          return null;
+        }
+      }),
+    );
+    buffers[voice] = list.filter((b): b is AudioBuffer => !!b);
+  }
+}
+
+const ready = (): boolean => !!ctx && !!master && !muted && ctx.state === 'running';
+
+/**
+ * A zombie voice. `near` is 1 right at the player and 0 at the edge of hearing; quieter calls
+ * lose out when the voice is busy.
+ */
+export function zombie(voice: Voice, near = 1): void {
+  if (!ready() || near <= 0.05) return;
+  const list = buffers[voice];
+  const lim = LIMITS[voice];
+  const now = ctx!.currentTime;
+  if (!list?.length || playing[voice] >= lim.voices || now - lastStart[voice] < lim.gap) return;
+  lastStart[voice] = now;
+  playing[voice] += 1;
+  const src = ctx!.createBufferSource();
+  src.buffer = list[Math.floor(Math.random() * list.length)]!;
+  src.playbackRate.value = 0.85 + Math.random() * 0.3;
+  const gain = ctx!.createGain();
+  gain.gain.value = lim.vol * Math.min(1, near);
+  src.connect(gain).connect(master!);
+  src.onended = () => {
+    playing[voice] -= 1;
+  };
+  src.start();
+}
+
+/** One shot of the player's gun. Turrets and storms pass a lower volume. */
+export function gunshot(kind: GunSound, vol = 1): void {
+  if (!ready() || !noise) return;
+  const ac = ctx!;
+  const now = ac.currentTime;
+  // Very fast fire blurs into one sound; keep shots at least this far apart.
+  if (now - lastShot < 0.045) return;
+  lastShot = now;
+  const p = {
+    rifle: { crack: 2600, tail: 0.09, thump: 140, body: 0.07, level: 0.5 },
+    shotgun: { crack: 1200, tail: 0.22, thump: 90, body: 0.16, level: 0.75 },
+    sniper: { crack: 3800, tail: 0.35, thump: 110, body: 0.12, level: 0.8 },
+  }[kind];
+  const jitter = 0.94 + Math.random() * 0.12;
+  const out = ac.createGain();
+  out.gain.value = p.level * vol;
+  out.connect(master!);
+
+  // The crack: a burst of noise through a band filter that closes as it fades.
+  const src = ac.createBufferSource();
+  src.buffer = noise;
+  src.playbackRate.value = jitter;
+  const band = ac.createBiquadFilter();
+  band.type = 'lowpass';
+  band.frequency.setValueAtTime(p.crack * jitter, now);
+  band.frequency.exponentialRampToValueAtTime(300, now + p.tail);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(1, now);
+  env.gain.exponentialRampToValueAtTime(0.001, now + p.tail);
+  src.connect(band).connect(env).connect(out);
+  src.start(now, Math.random() * 0.5, p.tail + 0.02);
+
+  // The body: a short falling tone under the crack.
+  const osc = ac.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(p.thump * 1.8 * jitter, now);
+  osc.frequency.exponentialRampToValueAtTime(p.thump * 0.4, now + p.body);
+  const oenv = ac.createGain();
+  oenv.gain.setValueAtTime(0.9, now);
+  oenv.gain.exponentialRampToValueAtTime(0.001, now + p.body);
+  osc.connect(oenv).connect(out);
+  osc.start(now);
+  osc.stop(now + p.body + 0.02);
+}
+
+/** Reload: a magazine sliding out, or the bolt racking home when `done`. */
+export function reload(done: boolean): void {
+  if (!ready() || !noise) return;
+  const ac = ctx!;
+  const now = ac.currentTime;
+  const clicks = done ? [0, 0.07] : [0];
+  for (const at of clicks) {
+    const src = ac.createBufferSource();
+    src.buffer = noise;
+    const band = ac.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = done ? 2400 : 1500;
+    band.Q.value = 4;
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.9, now + at);
+    env.gain.exponentialRampToValueAtTime(0.001, now + at + 0.05);
+    src.connect(band).connect(env).connect(master!);
+    src.start(now + at, Math.random() * 0.5, 0.06);
+  }
+}
+
+/** The player losing a heart: a dull low hit. */
+export function hurt(): void {
+  if (!ready()) return;
+  const ac = ctx!;
+  const now = ac.currentTime;
+  const osc = ac.createOscillator();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(180, now);
+  osc.frequency.exponentialRampToValueAtTime(45, now + 0.25);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.7, now);
+  env.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+  osc.connect(env).connect(master!);
+  osc.start(now);
+  osc.stop(now + 0.32);
+}

@@ -1,4 +1,4 @@
-import { catalog, charUrl, image, packUrl, pieceById, pieceId, tileUrl, type PlayerLook, type ZombieLook } from './catalog';
+import { catalog, charUrl, facingRow, image, packUrl, PLAYER_H, pieceById, pieceId, tileUrl, type PlayerLook, type ZombieLook } from './catalog';
 import { boxesOf } from './collision';
 import { ART, HH, HW, TW, worldToScreen, type View } from './iso';
 import { groundAt, objectId } from './mapdata';
@@ -235,7 +235,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
     batch.push({ depth: gem.gx + gem.gy + 0.2, draw: (c) => drawGem(c, screen(gem.gx, gem.gy), u, now, gem.gold) });
   }
   for (const pick of game.pickups) {
-    batch.push({ depth: pick.gx + pick.gy + 0.2, draw: (c) => drawPickup(c, screen(pick.gx, pick.gy), u) });
+    const at = screen(pick.gx, pick.gy);
+    batch.push({ depth: pick.gx + pick.gy + 0.2, draw: (c) => (pick.relic ? drawRelic(c, at, u, now) : drawPickup(c, at, u)) });
   }
   for (const corpse of game.corpses) {
     batch.push({ depth: corpse.gx + corpse.gy, draw: (c) => drawCorpse(c, corpse, screen(corpse.gx, corpse.gy), zoom, now) });
@@ -270,14 +271,18 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
     draw: (c) => {
       const at = screen(game.player.gx, game.player.gy);
       if (game.wading) drawRipples(c, at, u, now);
+      c.save();
+      if (game.graceT > 0 && !game.over) c.globalAlpha = Math.floor(now / 110) % 2 ? 0.3 : 1;
       drawPlayer(c, game, at, zoom, now);
+      c.restore();
+      if (game.reloadT > 0 && !game.over) drawReload(c, at, u, 1 - game.reloadT / game.reloadLen);
     },
   });
 
   batch.sort((a, b) => a.depth - b.depth);
   for (const item of batch) item.draw(ctx);
 
-  for (const b of game.bullets) drawTracer(ctx, b, screen, u);
+  for (const b of game.bullets) drawTracer(ctx, b, screen, u, zoom);
 
   for (const blade of game.blades()) drawBlade(ctx, screen(blade.gx, blade.gy), u, game.sawAngle);
 
@@ -418,7 +423,7 @@ function drawBurst(ctx: CanvasRenderingContext2D, fx: FxBurst, p: Pt, now: numbe
   if (fx.name === 'muzzle_flash') {
     // The player's shooting sheets draw their own flash.
     if (catalog.player?.sheets.RunAttack) return;
-    drawMuzzle(ctx, p, u, fx.angle ?? 0, age / fx.life);
+    drawMuzzle(ctx, { x: p.x, y: p.y - (fx.lift ?? 18 * (TW / 128)) * zoom }, u, fx.angle ?? 0, age / fx.life);
     return;
   }
   if (fx.name === 'hit_flash') {
@@ -438,10 +443,27 @@ function drawBurst(ctx: CanvasRenderingContext2D, fx: FxBurst, p: Pt, now: numbe
   ctx.drawImage(img, i * fw, 0, fw, fh, p.x - def.anchor[0] * k, p.y - lift - def.anchor[1] * k, fw * k, fh * k);
 }
 
+/** A small ring over the player's head that fills as the reload finishes. */
+function drawReload(ctx: CanvasRenderingContext2D, p: Pt, u: number, t: number): void {
+  const y = p.y - (PLAYER_H + 14) * (u / (TW / 128));
+  const r = 7 * u;
+  ctx.save();
+  ctx.lineWidth = 3 * u;
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath();
+  ctx.arc(p.x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#9fd8ff';
+  ctx.beginPath();
+  ctx.arc(p.x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * t);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawMuzzle(ctx: CanvasRenderingContext2D, p: Pt, u: number, angle: number, t: number): void {
   if (t >= 1) return;
   ctx.save();
-  ctx.translate(p.x, p.y - 18 * u);
+  ctx.translate(p.x, p.y);
   ctx.rotate(angle);
   ctx.globalAlpha = 1 - t;
   const len = (16 + 10 * (1 - t)) * u;
@@ -522,6 +544,45 @@ function drawPickup(ctx: CanvasRenderingContext2D, p: Pt, u: number): void {
   ctx.restore();
 }
 
+/** An elite's or boss's relic: a gold crystal, bobbing and glowing. */
+function drawRelic(ctx: CanvasRenderingContext2D, p: Pt, u: number, now: number): void {
+  const bob = Math.sin(now / 260) * 3 * u;
+  const glow = 0.55 + 0.25 * Math.sin(now / 180);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2 * u, 11 * u, 5 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.translate(0, -18 * u + bob);
+  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 26 * u);
+  halo.addColorStop(0, `rgba(255,204,46,${glow})`);
+  halo.addColorStop(1, 'rgba(255,204,46,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, 26 * u, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffcc2e';
+  ctx.strokeStyle = '#7a4a00';
+  ctx.lineWidth = 1.4 * u;
+  ctx.beginPath();
+  ctx.moveTo(0, -13 * u);
+  ctx.lineTo(9 * u, -3 * u);
+  ctx.lineTo(0, 13 * u);
+  ctx.lineTo(-9 * u, -3 * u);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.beginPath();
+  ctx.moveTo(0, -13 * u);
+  ctx.lineTo(-9 * u, -3 * u);
+  ctx.lineTo(0, -1 * u);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 // ---------- Zombies ----------
 
 /** On-screen height of a scale-1 zombie, in world units. Every look is sized to this. */
@@ -534,9 +595,6 @@ const CORPSE_FADE_MS = 700;
 const WALK_SPEED = 78 * (TW / 128);
 
 /** Sheet rows face clockwise from east, in screen space. */
-function facingRow(face: number): number {
-  return ((Math.round(face / (Math.PI / 4)) % 8) + 8) % 8;
-}
 
 /** Draw one sheet frame with the figure's feet at p. False if the sheet hasn't loaded yet. */
 function drawFrame(ctx: CanvasRenderingContext2D, look: { cell: number; foot: [number, number] }, url: string, frame: number, face: number, p: Pt, k: number): boolean {
@@ -635,8 +693,6 @@ function drawZombie(ctx: CanvasRenderingContext2D, z: Zombie, p: Pt, zoom: numbe
 
 // ---------- Player and gear ----------
 
-/** On-screen height of the player, in world units, like ZOMBIE_H. */
-const PLAYER_H = 80;
 const RUN_FPS = 18;
 const SHOOT_FPS = 15;
 const IDLE_FPS = 10;
@@ -829,10 +885,15 @@ function drawTracer(
   b: Bullet,
   screen: (gx: number, gy: number) => { x: number; y: number },
   u: number,
+  zoom: number,
 ): void {
+  // Bullets fly at gun height: drawn `lift` above the ground point they hit from.
+  const lift = b.lift * zoom;
   const head = screen(b.gx, b.gy);
+  head.y -= lift;
   const tailT = Math.min(b.age, b.kind === 'shard' ? 0.025 : b.crit ? 0.075 : 0.06);
   const tail = screen(b.gx - b.vx * tailT, b.gy - b.vy * tailT);
+  tail.y -= lift;
   const color = b.kind === 'shard' ? '159,216,255' : b.crit ? '255,138,60' : '255,206,110';
   const width = (b.crit ? 2.6 : b.kind === 'shard' ? 1.4 : 1.8) * u;
 

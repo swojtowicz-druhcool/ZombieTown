@@ -1,10 +1,11 @@
 import { armory, bounty, clearBonus, gunStats, levelOf, saveArmory, type GunId, type GunStats } from './armory';
 import { defs, type ZombieDef } from './defs';
-import { catalog, charUrl, loadImage, packUrl, pieceId, pieceUrl, useTileset } from './catalog';
+import { catalog, charUrl, muzzleAt, loadImage, packUrl, pieceId, pieceUrl, useTileset } from './catalog';
 import { gridToWorld, groundDist, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
 import { emptyIndex, fits, groundAt, inHazard, indexMap, inWater, objectId, type MapIndex } from './mapdata';
 import { FlowField } from './pathfind';
-import { offerSize, pv, rollOffer, type Perk, type Ranks } from './perks';
+import * as sfx from './sound';
+import { offerSize, pv, rollOffer, trunkOffer, type Perk, type Ranks } from './perks';
 import type { Camera, TownMap } from './types';
 import { loadZoom, saveZoom } from './zoom';
 
@@ -156,6 +157,8 @@ export interface Bullet extends Actor {
   pierce: number;
   bounces: number;
   hits: Zombie[];
+  /** Height it flies at above its ground point, in world units; only drawing uses it. */
+  lift: number;
 }
 
 export interface Gem extends Actor {
@@ -165,6 +168,9 @@ export interface Gem extends Actor {
 
 export interface Pickup extends Actor {
   heal: number;
+  /** A relic from an elite or boss: it unlocks a trunk perk. */
+  relic?: boolean;
+  taken?: boolean;
 }
 
 export interface FxBurst {
@@ -206,7 +212,20 @@ export const input = {
 
 const U = TW / 128;
 const BULLET_SPEED = 740 * U;
-const BASE_RANGE = 320 * U;
+/** Auto-aim reach with no range perks or gun bonus. */
+const BASE_RANGE = 160 * U;
+/** Share of kills that drop a medkit (one heart), before Lucky. */
+const MEDKIT_CHANCE = 0.012;
+/** Height of the barrel above the ground, in world units. Shots start under the measured muzzle and fly this high. */
+const GUN_LIFT = 58;
+/** Height bullets from a zombie (ricochets, shards) fly at: about its chest, per unit of scale. */
+const CHEST_LIFT = 44;
+/** Seconds with no target in range before the gun tops its clip up. */
+const IDLE_RELOAD = 1;
+/** Hearts a run starts with. */
+const START_HEARTS = 3;
+/** Seconds the player can't be hit again after taking a hit. */
+const GRACE_S = 3;
 const BASE_SPEED = 220 * U;
 /** Body sizes zombies path for: walkers and runners, and everything bigger. */
 const NAV_RADII = [0.22, 0.34];
@@ -249,8 +268,18 @@ export class Game {
   level = 1;
   xp = 0;
   xpNext = 5;
-  hp = 100;
-  maxHp = 100;
+  /** Hearts left. */
+  hp = START_HEARTS;
+  maxHp = START_HEARTS;
+  /** Seconds left of the grace period after a hit, when nothing can hurt the player. */
+  graceT = 0;
+  /** Regeneration and Phoenix: seconds toward the next heart. */
+  regenT = 0;
+  phoenixT = 0;
+  /** Lifesteal: kills toward the next heart. */
+  leechKills = 0;
+  /** Seconds until some zombie nearby groans. */
+  groanCd = 2;
   speed = BASE_SPEED;
   fireInterval = 0.45;
   fireCd = 0;
@@ -271,6 +300,15 @@ export class Game {
   /** Share of full speed the player is moving at: below 1 only when the touch stick is part-pushed. */
   throttle = 1;
   aim: number | null = null;
+  /** Angle to the target in range, kept while reloading so the player still faces it. */
+  lookAt: number | null = null;
+  /** Rounds left in the clip. */
+  ammo = 0;
+  /** Seconds of reload left, and how long this reload takes in all. */
+  reloadT = 0;
+  reloadLen = 0;
+  /** Seconds with nothing in range; a short lull tops the clip up. */
+  idleT = 0;
   /** Screen angle the player's body faces: the aim while shooting, else the way they last moved. */
   face = Math.PI / 2;
   shake = 0;
@@ -320,6 +358,14 @@ export class Game {
   sentryCd = 3;
   novaCd = 12;
   windUsed = false;
+  /** Phoenix: seconds until Second wind recharges. */
+  windT = 0;
+  /** Phantom: seconds the player can't be hurt after a dash. */
+  phaseT = 0;
+  /** Relics picked up and not yet spent: each grants a trunk perk once one is in reach. */
+  relics = 0;
+  /** What the open offer is: a level-up, or a relic's trunk perks. */
+  offerKind: 'level' | 'relic' = 'level';
   /** Seconds the player stays slowed after leaving water. */
   wetT = 0;
 
@@ -437,6 +483,7 @@ export class Game {
     if (this.editing || this.offer || this.over || this.cleared || this.picking) {
       this.moving = false;
       this.aim = null;
+      this.lookAt = null;
       input.dash = false;
       this.followCamera(dt, true);
       return;
@@ -449,7 +496,7 @@ export class Game {
     this.followCamera(dt, false);
     this.updateZombies(dt);
     this.shoot(dt);
-    this.face = this.aim ?? (this.moving ? Math.atan2(this.lastDir.y, this.lastDir.x) : this.face);
+    this.face = this.lookAt ?? (this.moving ? Math.atan2(this.lastDir.y, this.lastDir.x) : this.face);
     this.tickPerks(dt);
     this.updateBullets(dt);
     this.updateDrops(dt);
@@ -523,6 +570,13 @@ export class Game {
   killAll(): void {
     for (const z of this.zombies) this.damage(z, z.hp + 1);
     this.zombies = this.zombies.filter((z) => z.hp > 0);
+  }
+
+  /** Dev: hand the player a relic, as if an elite dropped it. */
+  giveRelic(): void {
+    if (this.over) return;
+    this.relics += 1;
+    this.openRelic();
   }
 
   levelUpNow(): void {
@@ -652,7 +706,8 @@ export class Game {
     input.dash = false;
     if (wantDash && this.rank('dash') && this.dashCd <= 0 && this.dashT <= 0) {
       this.dashT = 0.16;
-      this.dashCd = this.rank('dash') >= 2 ? pv('dash', 'cd2') : pv('dash', 'cd');
+      this.dashCd = this.rank('phantom') ? pv('phantom', 'cd') : this.rank('dash') >= 2 ? pv('dash', 'cd2') : pv('dash', 'cd');
+      if (this.rank('phantom')) this.phaseT = 0.16 + pv('phantom', 'time');
       this.dashId += 1;
       this.dashDir = { ...this.lastDir };
       if (this.rank('ghost')) this.decoy = { gx: this.player.gx, gy: this.player.gy, life: pv('ghost', 'time') };
@@ -714,7 +769,10 @@ export class Game {
       this.flows[this.flowTurn]?.update(target.gx, target.gy);
     }
     for (const z of this.zombies) {
-      if (z.slow) z.slow = Math.max(0, z.slow - dt);
+      if (z.slow) {
+        z.slow = Math.max(0, z.slow - dt);
+        if (!z.slow) z.slowAmt = 0;
+      }
       if (z.kind === 'elite' || z.kind === 'boss') this.ability(z, dt, summons);
       // Walk the path, at the strength the straight line had, so crowding pushes the same as before.
       const goal = this.headFor(z, target, dt);
@@ -748,7 +806,7 @@ export class Game {
           z.swing = ATTACK_S;
           z.attack = Math.floor(Math.random() * Math.max(1, lookOf(z)?.attack.length ?? 1));
         }
-        this.hurtPlayer(z.bite * dt * Math.min(scale, 2.2) * lateScale(this.time, defs.zombies.scaling.lateBitePerSec));
+        if (this.hurtPlayer(z.bite)) sfx.zombie('attack');
       }
     }
     this.zombies.push(...summons);
@@ -780,13 +838,47 @@ export class Game {
     }
   }
 
-  private hurtPlayer(amount: number): void {
-    if (this.dashT > 0 || this.dev.god) return;
-    let dmg = amount * Math.max(0, 1 - pv('skin', 'less') * this.rank('skin'));
-    if (this.moving) dmg *= Math.max(0, 1 - pv('dodge', 'less') * this.rank('dodge'));
-    this.hp -= dmg;
-    this.playerHurt = 0.12;
-    this.shake = Math.max(this.shake, 3);
+  /** A hit: takes `hearts` hearts, then a grace period. Thick skin and Sidestep can turn it away. */
+  /** True when the hit lands (a heart is lost). */
+  private hurtPlayer(hearts: number): boolean {
+    if (this.dashT > 0 || this.phaseT > 0 || this.graceT > 0 || this.dev.god) return false;
+    this.graceT = GRACE_S;
+    const shrug = pv('skin', 'chance') * this.rank('skin') + (this.moving ? pv('dodge', 'chance') * this.rank('dodge') : 0);
+    if (Math.random() < shrug) {
+      this.ring(this.player, 50, '#4cc9ad', 0.3);
+      return false;
+    }
+    this.hp -= Math.max(1, Math.round(hearts));
+    this.playerHurt = 0.2;
+    this.shake = Math.max(this.shake, 8);
+    sfx.hurt();
+    return true;
+  }
+
+  /** How loud something at `at` is: 1 at the player, 0 past the edge of the view. */
+  private near(at: Actor): number {
+    const hear = (Math.max(this.viewW, this.viewH) * 0.6) / Math.max(0.05, this.cam.zoom);
+    return Math.max(0, 1 - screenDist(at.gx, at.gy, this.player.gx, this.player.gy) / hear);
+  }
+
+  /** The run's gun as a sound: shotguns fire pellets, slow heavy guns crack like a sniper. */
+  get gunSound(): sfx.GunSound {
+    if (this.gs.pellets > 1) return 'shotgun';
+    return this.gs.interval >= 0.6 ? 'sniper' : 'rifle';
+  }
+
+  /** Now and then a zombie near the player groans; the more of them, the more often. */
+  private groan(dt: number): void {
+    if ((this.groanCd -= dt) > 0) return;
+    const alive = this.zombies.filter((z) => z.hp > 0);
+    this.groanCd = 0.8 + Math.random() * (alive.length > 10 ? 1.5 : 3.5);
+    const z = alive[Math.floor(Math.random() * alive.length)];
+    if (z) sfx.zombie('groan', this.near(z) * (z.kind === 'boss' || z.kind === 'elite' ? 1.4 : 1));
+  }
+
+  /** Restore hearts, up to the most the player can hold. */
+  heal(hearts: number): void {
+    this.hp = Math.min(this.maxHp, this.hp + hearts);
   }
 
   private checkDeath(): void {
@@ -794,7 +886,9 @@ export class Game {
     if (this.hp > 0) return;
     if (this.rank('wind') && !this.windUsed) {
       this.windUsed = true;
-      this.hp = this.maxHp * pv('wind', 'hp');
+      if (this.rank('phoenix')) this.windT = pv('phoenix', 'cd');
+      this.hp = Math.max(1, Math.min(this.maxHp, Math.round(pv('wind', 'hp'))));
+      this.graceT = GRACE_S;
       this.shake = 10;
       const reach = pv('wind', 'radius');
       this.ring(this.player, reach, '#4cc9ad', 0.6);
@@ -842,11 +936,11 @@ export class Game {
     return (this.range / (BULLET_SPEED * this.gs.speed)) * 1.27;
   }
 
-  private makeBullet(from: Actor, ang: number, kind: Bullet['kind'] = 'shot', life = this.bulletLife): Bullet {
+  private makeBullet(from: Actor, ang: number, kind: Bullet['kind'] = 'shot', life = this.bulletLife, lift = GUN_LIFT, noseLen = 18 * U): Bullet {
     const crit = kind === 'shot' && Math.random() < pv('crit', 'chance') * this.rank('crit') + this.gs.crit;
     const speed = BULLET_SPEED * this.gs.speed;
     const vel = screenDeltaToGrid(Math.cos(ang) * speed, Math.sin(ang) * speed);
-    const nose = screenDeltaToGrid(Math.cos(ang) * 18 * U, Math.sin(ang) * 18 * U);
+    const nose = screenDeltaToGrid(Math.cos(ang) * noseLen, Math.sin(ang) * noseLen);
     return {
       gx: from.gx + nose.gx,
       gy: from.gy + nose.gy,
@@ -854,49 +948,122 @@ export class Game {
       vy: vel.gy,
       life,
       age: 0,
-      damage: this.bulletDamage * this.gs.damage * (crit ? 2 : 1),
+      damage: this.bulletDamage * this.gs.damage * (crit ? 2 : 1) * (this.rank('doom') ? pv('doom', 'mult') : 1),
       kind,
       crit,
       pierce: kind === 'shot' ? pv('pierce', 'per') * this.rank('pierce') + this.gs.pierce : 0,
       bounces: kind === 'shot' ? pv('rico', 'per') * this.rank('rico') : 0,
       hits: [],
+      lift,
     };
+  }
+
+  /** Rounds a full clip holds; 0 when the gun never reloads. */
+  get clipSize(): number {
+    return Math.max(0, Math.round(this.gs.clip));
+  }
+
+  /** Seconds a reload takes, with Speed loader. */
+  get reloadTime(): number {
+    return this.gs.reload * Math.max(0.2, 1 - pv('reload', 'faster') * this.rank('reload'));
+  }
+
+  private startReload(): void {
+    if (this.reloadT > 0 || !this.clipSize) return;
+    this.reloadLen = Math.max(0.05, this.reloadTime);
+    this.reloadT = this.reloadLen;
+    sfx.reload(false);
   }
 
   private shoot(dt: number): void {
     this.fireCd -= dt;
+    if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) {
+      this.reloadT = 0;
+      this.ammo = this.clipSize;
+      sfx.reload(true);
+    }
     const best = this.nearest(this.player, this.range, undefined, true);
     if (!best) {
       this.aim = null;
+      this.lookAt = null;
+      // A lull with nothing to shoot: top the clip up.
+      if ((this.idleT += dt) >= IDLE_RELOAD && this.ammo < this.clipSize) this.startReload();
       return;
     }
+    this.idleT = 0;
     const base = this.angleTo(this.player, best);
-    this.aim = base;
-    if (this.fireCd > 0) return;
+    this.lookAt = base;
+    // Reloading: face the target, but no shooting pose.
+    this.aim = this.reloadT > 0 ? null : base;
+    if (this.fireCd > 0 || this.reloadT > 0) return;
     this.fireCd = this.fireInterval;
+    if (this.clipSize) {
+      this.ammo -= 1;
+      if (this.ammo <= 0) this.startReload();
+    }
     // Pellets fan evenly across the gun's spread; extra bullets from perks widen it a little.
     const fan = Math.max(this.gs.fan, 0.14 * (this.shots - 1));
     const step = this.shots > 1 ? fan / (this.shots - 1) : 0;
     const mid = (this.shots - 1) / 2;
     // Footing in water is poor: each bullet strays on its own.
     const stray = this.gs.jitter + (this.wading ? WATER_AIM_ERROR : 0);
+    // Shots leave from the ground point under the barrel, as the shooting sprite holds it.
+    const m = muzzleAt(base);
+    const shift = m ? screenDeltaToGrid(m.x, m.y + GUN_LIFT) : screenDeltaToGrid(Math.cos(base) * 18 * U, Math.sin(base) * 18 * U);
+    const muzzle = { gx: this.player.gx + shift.gx, gy: this.player.gy + shift.gy };
     for (let i = 0; i < this.shots; i++) {
       const off = stray ? (Math.random() * 2 - 1) * stray : 0;
-      this.bullets.push(this.makeBullet(this.player, base + (i - mid) * step + off));
+      const b = this.makeBullet(muzzle, base + (i - mid) * step + off, 'shot', this.bulletLife, m ? GUN_LIFT : 18 * U, 0);
+      this.bullets.push(b);
+      this.pointBlank(b);
     }
+    sfx.gunshot(this.gunSound);
     this.shake = Math.max(this.shake, this.gs.kick);
     this.fx.push({
       name: 'muzzle_flash',
-      gx: this.player.gx,
-      gy: this.player.gy,
+      gx: muzzle.gx,
+      gy: muzzle.gy,
+      lift: m ? GUN_LIFT : 18 * U,
       t0: performance.now(),
       life: 8 / 24,
-      angle: this.aim,
+      angle: base,
     });
   }
 
+  /** A shot starts at the barrel, ahead of the body: hit whatever stands between the two. */
+  private pointBlank(b: Bullet): void {
+    const p = this.player;
+    for (let s = 0; s < 1; s += 0.2) {
+      const gx = p.gx + (b.gx - p.gx) * s;
+      const gy = p.gy + (b.gy - p.gy) * s;
+      const z = this.zombies.find((z) => z.hp > 0 && screenDist(gx, gy, z.gx, z.gy) < z.hitR);
+      if (z) {
+        b.gx = gx;
+        b.gy = gy;
+        this.bulletHit(b, z);
+        return;
+      }
+    }
+  }
+
   private tickPerks(dt: number): void {
-    if (this.rank('regen')) this.hp = Math.min(this.maxHp, this.hp + pv('regen', 'perSec') * this.rank('regen') * dt);
+    this.graceT = Math.max(0, this.graceT - dt);
+    this.groan(dt);
+    if (this.rank('regen') && this.hp < this.maxHp && (this.regenT += dt * this.rank('regen')) >= pv('regen', 'every')) {
+      this.regenT = 0;
+      this.heal(1);
+    }
+    if (this.rank('phoenix')) {
+      if (this.hp < this.maxHp && (this.phoenixT += dt) >= pv('phoenix', 'every')) {
+        this.phoenixT = 0;
+        this.heal(1);
+      }
+      if (this.windUsed && (this.windT -= dt) <= 0) {
+        this.windUsed = false;
+        this.ring(this.player, 120, '#4cc9ad', 0.5);
+      }
+    }
+    this.phaseT = Math.max(0, this.phaseT - dt);
     this.hitrunT = Math.max(0, this.hitrunT - dt);
     this.medicT = Math.max(0, this.medicT - dt);
     if (this.decoy) {
@@ -920,9 +1087,11 @@ export class Game {
     if (this.rank('storm')) {
       this.stormCd -= dt;
       if (this.stormCd <= 0) {
-        this.stormCd = pv('storm', 'every');
-        const n = Math.max(1, Math.round(pv('storm', 'bullets')));
+        const tempest = this.rank('tempest') > 0;
+        this.stormCd = tempest ? pv('tempest', 'every') : pv('storm', 'every');
+        const n = Math.max(1, Math.round(tempest ? pv('tempest', 'bullets') : pv('storm', 'bullets')));
         for (let i = 0; i < n; i++) this.bullets.push(this.makeBullet(this.player, (i / n) * Math.PI * 2));
+        sfx.gunshot('shotgun', 0.8);
         this.ring(this.player, 90, '#ff9a3c', 0.3);
       }
     }
@@ -942,7 +1111,8 @@ export class Game {
       t.aim = this.angleTo(t, z);
       if (t.cd <= 0) {
         t.cd = pv('sentry', 'fire');
-        this.bullets.push(this.makeBullet(t, t.aim));
+        this.bullets.push(this.makeBullet(t, t.aim, 'shot', this.bulletLife, 14 * U));
+        sfx.gunshot('rifle', 0.35 * this.near(t));
       }
     }
     this.turrets = this.turrets.filter((t) => t.life > 0);
@@ -950,13 +1120,16 @@ export class Game {
     if (this.rank('nova')) {
       this.novaCd -= dt;
       if (this.novaCd <= 0) {
-        this.novaCd = pv('nova', 'every');
+        const zero = this.rank('zero') > 0;
+        this.novaCd = zero ? pv('zero', 'every') : pv('nova', 'every');
         const reach = pv('nova', 'radius');
-        this.ring(this.player, reach, '#9fd8ff', 0.7);
+        this.ring(this.player, reach, zero ? '#e8f8ff' : '#9fd8ff', 0.7);
+        const hit = zero ? pv('zero', 'damage') * this.bulletDamage * this.gs.damage : 0;
         for (const z of this.zombies) {
-          if (screenDist(z.gx, z.gy, this.player.gx, this.player.gy) > reach * U) continue;
-          z.slow = pv('nova', 'time');
-          z.slowAmt = Math.max(z.slowAmt ?? 0, pv('nova', 'slow'));
+          if (z.hp <= 0 || screenDist(z.gx, z.gy, this.player.gx, this.player.gy) > reach * U) continue;
+          z.slow = zero ? pv('zero', 'time') : pv('nova', 'time');
+          z.slowAmt = Math.max(z.slowAmt ?? 0, zero ? pv('zero', 'slow') : pv('nova', 'slow'));
+          if (hit) this.damage(z, hit);
         }
       }
     }
@@ -1013,14 +1186,15 @@ export class Game {
       if (b.crit && wasSlow && this.rank('shatter')) {
         const n = Math.max(1, Math.round(pv('shatter', 'shards')));
         for (let i = 0; i < n; i++) {
-          const shard = this.makeBullet(z, (i / n) * Math.PI * 2 + Math.random() * 0.5, 'shard', 0.28);
+          const shard = this.makeBullet(z, (i / n) * Math.PI * 2 + Math.random() * 0.5, 'shard', 0.28, CHEST_LIFT * z.scale * U);
           shard.hits.push(z);
           this.bullets.push(shard);
         }
         this.ring(z, 50, '#9fd8ff', 0.3);
       }
     }
-    if (this.rank('exec') && z.kind !== 'boss' && z.hp > 0 && z.hp < z.maxHp * pv('exec', 'below')) {
+    const below = this.rank('doom') ? Math.max(pv('exec', 'below'), pv('doom', 'below')) : pv('exec', 'below');
+    if (this.rank('exec') && z.kind !== 'boss' && z.hp > 0 && z.hp < z.maxHp * below) {
       z.executed = true;
       this.damage(z, z.hp + 1);
     }
@@ -1038,6 +1212,7 @@ export class Game {
       const vel = screenDeltaToGrid(Math.cos(ang) * BULLET_SPEED, Math.sin(ang) * BULLET_SPEED);
       b.gx = z.gx;
       b.gy = z.gy;
+      b.lift = CHEST_LIFT * z.scale * U;
       b.vx = vel.gx;
       b.vy = vel.gy;
       b.life = Math.max(b.life, 0.4);
@@ -1070,19 +1245,24 @@ export class Game {
     this.kills += 1;
     this.stageKills += 1;
     const brute = heavy(z);
-    this.earn(bounty(z.kind));
+    sfx.zombie('death', this.near(z));
+    this.earn(bounty(z.kind) * (this.rank('midas') ? pv('midas', 'cash') : 1));
     const value = zdef(z.kind).xp;
     this.gems.push({ gx: z.gx, gy: z.gy, value: z.executed ? value * 2 : value, gold: value >= 15 });
     if (z.kind === 'elite' || z.kind === 'boss') {
-      this.pickups.push({ gx: z.gx - 0.3, gy: z.gy + 0.2, heal: 40 });
+      this.pickups.push({ gx: z.gx - 0.3, gy: z.gy + 0.2, heal: 1 });
+      this.pickups.push({ gx: z.gx + 0.3, gy: z.gy - 0.2, heal: 0, relic: true });
       this.ring(z, z.kind === 'boss' ? 320 : 160, '#ffcc2e', 0.6);
       this.shake = z.kind === 'boss' ? 14 : 9;
     }
     if (this.rank('jackpot') && Math.random() < pv('jackpot', 'chance')) this.gems.push({ gx: z.gx - 0.2, gy: z.gy, value: pv('jackpot', 'value'), gold: true });
-    if (Math.random() < 0.07 + pv('lucky', 'more') * this.rank('lucky')) {
-      this.pickups.push({ gx: z.gx + 0.2, gy: z.gy, heal: this.rank('medic') ? pv('medic', 'heal') : 25 });
+    if (Math.random() < MEDKIT_CHANCE + pv('lucky', 'more') * this.rank('lucky')) {
+      this.pickups.push({ gx: z.gx + 0.2, gy: z.gy, heal: this.rank('medic') ? pv('medic', 'heal') : 1 });
     }
-    if (this.rank('leech')) this.hp = Math.min(this.maxHp, this.hp + pv('leech', 'heal') * this.rank('leech'));
+    if (this.rank('leech') && (this.leechKills += this.rank('leech')) >= pv('leech', 'kills')) {
+      this.leechKills = 0;
+      this.heal(1);
+    }
     if (this.rank('hitrun')) this.hitrunT = this.rank('hitrun') >= 2 ? pv('hitrun', 'time2') : pv('hitrun', 'time');
     const look = lookOf(z);
     const splash = splashFor(z);
@@ -1097,7 +1277,7 @@ export class Game {
   }
 
   private updateDrops(dt: number): void {
-    const xpMul = GEM_XP * (1 + pv('xp', 'more') * this.rank('xp')) * this.dev.xpMul;
+    const xpMul = GEM_XP * (1 + pv('xp', 'more') * this.rank('xp') + pv('midas', 'more') * this.rank('midas')) * this.dev.xpMul;
     this.gems = this.gems.filter((g) => {
       const d = screenDist(g.gx, g.gy, this.player.gx, this.player.gy);
       if (d < this.pickup) {
@@ -1118,13 +1298,33 @@ export class Game {
       return true;
     });
     for (const p of this.pickups) {
-      if (screenDist(p.gx, p.gy, this.player.gx, this.player.gy) < 30 * U) {
-        this.hp = Math.min(this.maxHp, this.hp + p.heal);
-        if (this.rank('medic')) this.medicT = pv('medic', 'time');
-        p.heal = -1;
+      if (screenDist(p.gx, p.gy, this.player.gx, this.player.gy) >= 30 * U) continue;
+      p.taken = true;
+      if (p.relic) {
+        this.relics += 1;
+        this.ring(p, 140, '#ffcc2e', 0.5);
+        this.openRelic();
+        continue;
       }
+      this.heal(p.heal);
+      if (this.rank('medic')) this.medicT = pv('medic', 'time');
     }
-    this.pickups = this.pickups.filter((p) => p.heal > 0);
+    this.pickups = this.pickups.filter((p) => !p.taken);
+  }
+
+  /** Spend a held relic on a trunk perk, if one is in reach (its branch's capstone taken). */
+  private openRelic(): void {
+    if (this.offer || this.over || this.relics <= 0) return;
+    const trunks = trunkOffer(this.ranks, this.level);
+    if (!trunks.length) return;
+    this.offer = trunks;
+    this.offerKind = 'relic';
+    this.offerId += 1;
+  }
+
+  /** Trunk perks a held relic is waiting on. */
+  get relicWaiting(): boolean {
+    return this.relics > 0 && !trunkOffer(this.ranks, this.level).length;
   }
 
   private gainXp(value: number): void {
@@ -1135,6 +1335,7 @@ export class Game {
       this.level += 1;
       this.xpNext = 4 + this.level * 3;
       this.offer = rollOffer(this.ranks, this.level, offerSize(this.ranks));
+      this.offerKind = 'level';
       this.offerId += 1;
     }
   }
@@ -1170,8 +1371,7 @@ export class Game {
 
   private hazards(dt: number): void {
     if (!this.rank('hazmat') && !this.dev.god && inHazard(this.index, this.player.gx, this.player.gy)) {
-      this.hp -= 18 * dt;
-      this.playerHurt = 0.1;
+      this.hurtPlayer(1);
       this.checkDeath();
     }
     for (const z of this.zombies) {
@@ -1205,8 +1405,12 @@ export class Game {
     this.level = 1;
     this.xp = 0;
     this.xpNext = 5;
-    this.hp = 100;
-    this.maxHp = 100;
+    this.hp = START_HEARTS;
+    this.maxHp = START_HEARTS;
+    this.graceT = 0;
+    this.regenT = 0;
+    this.phoenixT = 0;
+    this.leechKills = 0;
     this.speed = BASE_SPEED;
     this.fireCd = 0;
     this.equip();
@@ -1224,6 +1428,10 @@ export class Game {
     this.sentryCd = 3;
     this.novaCd = pv('nova', 'every');
     this.windUsed = false;
+    this.windT = 0;
+    this.phaseT = 0;
+    this.relics = 0;
+    this.offerKind = 'level';
     this.over = false;
     this.offer = null;
     this.stage = 0;
@@ -1249,6 +1457,8 @@ export class Game {
     this.bulletDamage = 1;
     this.shots = this.gs.pellets;
     this.range = BASE_RANGE * this.gs.range;
+    this.ammo = this.clipSize;
+    this.reloadT = 0;
   }
 
   /** Bank cash in the armory; saved now and then rather than on every kill. */
@@ -1273,10 +1483,15 @@ export class Game {
   }
 
   choose(perk: Perk): void {
+    // A double tap can take the same offer twice before the screen closes.
+    if (!this.offer?.includes(perk)) return;
     this.ranks[perk.id] = this.rank(perk.id) + 1;
     this.applyPerk(perk.id);
+    if (this.offerKind === 'relic') this.relics -= 1;
     this.offer = null;
-    this.gainXp(0);
+    this.offerKind = 'level';
+    this.openRelic();
+    if (!this.offer) this.gainXp(0);
   }
 
   /** Perks that change a stat directly; the rest are read from `ranks` where they act. */
@@ -1285,11 +1500,12 @@ export class Game {
       case 'damage': this.bulletDamage += pv('damage', 'add'); break;
       case 'rate': this.fireInterval *= Math.max(0.05, 1 - pv('rate', 'faster')); break;
       case 'speed': this.speed *= 1 + pv('speed', 'more'); break;
-      case 'hp': this.maxHp += pv('hp', 'max'); this.hp = Math.min(this.maxHp, this.hp + pv('hp', 'heal')); break;
+      case 'hp': this.maxHp += Math.round(pv('hp', 'max')); this.heal(Math.round(pv('hp', 'heal'))); break;
       case 'spread': this.shots = Math.min(this.gs.pellets + 5, this.shots + Math.max(1, Math.round(pv('spread', 'add')))); break;
       case 'range': this.range *= 1 + pv('range', 'more'); break;
       case 'magnet': this.magnet += pv('magnet', 'reach'); this.pickup += pv('magnet', 'grab'); break;
-      case 'vital': this.hp = Math.min(this.maxHp, this.hp + pv('vital', 'heal')); break;
+      case 'tempest': this.shots += Math.max(1, Math.round(pv('tempest', 'extra'))); break;
+      case 'vital': this.heal(Math.round(pv('vital', 'heal'))); break;
     }
   }
 }
