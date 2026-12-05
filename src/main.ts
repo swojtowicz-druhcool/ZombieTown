@@ -28,25 +28,31 @@ const g = ctx;
 
 const hud = document.createElement('div');
 hud.id = 'hud';
+// Top: level, XP and buttons on one line, hearts and stage on the next.
+// Bottom: ammo on the left, run counters on the right.
 hud.innerHTML = `
-  <div class="bar-row">
-    <div class="hearts" id="hp"></div>
+  <div class="hud-top">
+    <div class="hud-row">
+      <span class="lv-badge" id="lv">1</span>
+      <div class="track" id="xp"><span></span></div>
+      <div class="hud-btns"></div>
+    </div>
+    <div class="hud-row">
+      <div class="hearts" id="hp"></div>
+      <div class="stage-chip" id="stagechip">
+        <span class="stage-n"></span><span class="stage-name"></span><b class="stage-left"></b>
+        <i class="stage-track"><span></span></i>
+      </div>
+    </div>
   </div>
-  <div class="bar-row">
-    <span class="lv-badge" id="lv">1</span>
-    <div class="track" id="xp"><span></span></div>
-  </div>
-  <div class="ammo" id="ammo"><span class="ammo-ico">${icon.mag}</span><b></b><i><span></span></i></div>
-  <div class="chips">
-    <span class="chip" id="mapname"></span>
-    <span class="chip">${icon.clock}<b id="clock">00:00</b></span>
-    <span class="chip kills">${icon.skull}<b id="kills">0</b></span>
-    <span class="chip cash" title="Cash, kept between runs">${perkIcons.coin}<b id="cash">0</b></span>
-    <span class="chip relic" id="relic" hidden title="A relic: take a branch's capstone to unlock its trunk perk">${perkIcons.relic}<b>0</b></span>
-  </div>
-  <div class="stage-chip" id="stagechip">
-    <span class="stage-n"></span><span class="stage-name"></span><b class="stage-left"></b>
-    <i class="stage-track"><span></span></i>
+  <div class="hud-bottom">
+    <div class="ammo" id="ammo"><span class="ammo-ico">${icon.mag}</span><b></b><i><span></span></i></div>
+    <div class="chips">
+      <span class="chip relic" id="relic" hidden title="A relic: take a branch's capstone to unlock its trunk perk">${perkIcons.relic}<b>0</b></span>
+      <span class="chip">${icon.clock}<b id="clock">00:00</b></span>
+      <span class="chip kills">${icon.skull}<b id="kills">0</b></span>
+      <span class="chip cash" title="Cash, kept between runs">${perkIcons.coin}<b id="cash">0</b></span>
+    </div>
   </div>
   <div id="hint"></div>`;
 const stageBanner = document.createElement('div');
@@ -112,7 +118,8 @@ for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(
 const levelsBtn = document.createElement('button');
 levelsBtn.id = 'levels-btn';
 levelsBtn.type = 'button';
-levelsBtn.innerHTML = `${icon.map}<span>Levels</span>`;
+levelsBtn.innerHTML = icon.map;
+levelsBtn.setAttribute('aria-label', 'Levels');
 levelsBtn.title = 'Levels';
 levelsBtn.hidden = true;
 const picker = document.createElement('div');
@@ -144,8 +151,9 @@ picker.innerHTML = `
     </form>
   </div>`;
 hud.hidden = true;
-hud.append(stats);
-phone.append(hud, stageBanner, bossBar, banner, modal, devBtn, soundBtn, dev, levelsBtn, picker, loading);
+(hud.querySelector('.hud-btns') as HTMLElement).append(devBtn, soundBtn, levelsBtn);
+(hud.querySelector('.hud-top') as HTMLElement).append(stats);
+phone.append(hud, stageBanner, bossBar, banner, modal, dev, picker, loading);
 const touch = mountTouchControls(phone, canvas);
 const armoryPanel = mountArmory(picker.querySelector('#armory') as HTMLElement);
 const gameEditor = mountGameEditor(document.body, () => armoryPanel.render());
@@ -254,7 +262,7 @@ function syncStage(game: Game, view: View, dt: number): void {
     stageBanner.dataset.type = st.type;
     stageBanner.innerHTML = '';
     const small = document.createElement('small');
-    small.textContent = game.endless ? `Endless · ${st.type}` : `Stage ${game.stage + 1} · ${st.type}`;
+    small.textContent = `${levelTitle(game.levelId)} · ${game.endless ? 'Endless' : `Stage ${game.stage + 1}`} · ${st.type}`;
     const h = document.createElement('b');
     h.textContent = game.endless ? 'No end in sight' : st.name;
     const p = document.createElement('span');
@@ -372,8 +380,6 @@ function syncUi(game: Game): void {
   hint.textContent = coarse
     ? `Drag the thumbstick to move${game.rank('dash') ? ' · tap Dash to dash' : ''} · guns fire on their own`
     : `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own · Space opens the editor · \` dev options`;
-  const mapname = hud.querySelector('#mapname') as HTMLElement;
-  mapname.textContent = levelTitle(game.levelId);
 
   if (game.picking) {
     modal.hidden = true;
