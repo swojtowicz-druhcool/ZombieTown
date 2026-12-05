@@ -12,7 +12,9 @@ import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, lev
 import { icon, perkIcons } from './icons';
 import { levelUpScreen } from './levelUp';
 import { drawWorld, type DrawOpts } from './render';
-import { isMuted, setMuted, unlockAudio } from './sound';
+import { onAppEvents } from './native';
+import { detectServer, platform } from './platform';
+import { isMuted, setMuted, suspendAudio, unlockAudio } from './sound';
 import { mountTouchControls } from './touch';
 import '@fontsource/creepster/400.css';
 import '@fontsource/barlow-condensed/500.css';
@@ -379,7 +381,7 @@ function syncUi(game: Game): void {
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   hint.textContent = coarse
     ? `Drag the thumbstick to move${game.rank('dash') ? ' · tap Dash to dash' : ''} · guns fire on their own`
-    : `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own · Space opens the editor · \` dev options`;
+    : `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own${platform.server ? ' · Space opens the editor' : ''} · \` dev options`;
 
   if (game.picking) {
     modal.hidden = true;
@@ -475,8 +477,13 @@ function syncUi(game: Game): void {
 
 async function boot(): Promise<void> {
   resize();
+  await detectServer();
   await Promise.all([loadCatalog(), loadDefs()]);
   loading.remove();
+  // Without a server nothing can be saved: play the bundled levels, no editors.
+  const authoring = platform.server;
+  picker.classList.toggle('play-only', !authoring);
+  (picker.querySelector('.ge-open') as HTMLElement).hidden = !authoring;
 
   let editorTick: (dt: number) => void = () => {};
   let editOpts: () => DrawOpts | undefined = () => undefined;
@@ -557,7 +564,8 @@ async function boot(): Promise<void> {
       const tools = document.createElement('div');
       tools.className = 'row-tools';
       tools.append(up, down, rename, remove);
-      row.append(play, tools);
+      row.append(play);
+      if (authoring) row.append(tools);
       levelList.append(row);
     });
   };
@@ -658,9 +666,11 @@ async function boot(): Promise<void> {
       if (!game) {
         game = new Game(map);
         game.levelId = id;
-        editorTick = mountEditor(game, canvas, view);
-        editOpts = () => (editorDraw.active ? editorDraw : undefined);
-        onSpace = () => editorToggle();
+        if (authoring) {
+          editorTick = mountEditor(game, canvas, view);
+          editOpts = () => (editorDraw.active ? editorDraw : undefined);
+          onSpace = () => editorToggle();
+        }
       } else {
         game.levelId = id;
         game.adoptMap(map);
@@ -752,6 +762,16 @@ async function boot(): Promise<void> {
   });
 
   levelsBtn.addEventListener('click', () => void openPicker());
+  // Android: back leaves a run for the level list, and from the list closes the app.
+  onAppEvents({
+    back: () => {
+      if (!game || game.picking) return false;
+      void openPicker();
+      return true;
+    },
+    pause: suspendAudio,
+    resume: unlockAudio,
+  });
   await openPicker();
 
   let last = performance.now();

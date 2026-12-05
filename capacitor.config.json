@@ -1,0 +1,8 @@
+{
+  "appId": "com.zombietown.game",
+  "appName": "ZombieTown",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0a0d09"
+  }
+}

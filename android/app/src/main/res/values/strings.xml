@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ZombieTown</string>
+    <string name="title_activity_main">ZombieTown</string>
+    <string name="package_name">com.zombietown.game</string>
+    <string name="custom_url_scheme">com.zombietown.game</string>
+</resources>
