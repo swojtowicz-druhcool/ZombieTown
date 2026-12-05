@@ -5,6 +5,9 @@ const svg = (body: string, fill = false) =>
   }>${body}</svg>`;
 
 export const icon = {
+  mag: svg('<path d="M8 3h7l1 6-2 12H8l1-12z"/><path d="M9 7h6M8.5 11h6"/>'),
+  soundOn: svg('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
+  soundOff: svg('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m17 9 5 6M22 9l-5 6"/>'),
   heart: svg('<path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.6h2c.7-1.4 2.2-2.6 4.3-2.6 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/>', true),
   skull: svg(
     '<path d="M12 2.5c-5 0-8.5 3.4-8.5 8 0 2.6 1.1 4.6 3 5.8V19a1.5 1.5 0 0 0 1.5 1.5h1v-2h1.5v2h3v-2H15v2h1a1.5 1.5 0 0 0 1.5-1.5v-2.7c1.9-1.2 3-3.2 3-5.8 0-4.6-3.5-8-8.5-8zM8.6 14.2a2.2 2.2 0 1 1 0-4.4 2.2 2.2 0 0 1 0 4.4zm6.8 0a2.2 2.2 0 1 1 0-4.4 2.2 2.2 0 0 1 0 4.4z"/>',
@@ -35,6 +38,7 @@ export const icon = {
 
 export const perkIcons: Record<string, string> = {
   bullet: icon.bullet,
+  mag: icon.mag,
   trigger: icon.trigger,
   boot: icon.boot,
   medkit: icon.medkit,
@@ -69,4 +73,12 @@ export const perkIcons: Record<string, string> = {
   turret: svg('<rect x="5" y="12" width="14" height="8" rx="2"/><path d="M12 12V9h9"/><path d="M8 20v2M16 20v2"/>'),
   shard: svg('<path d="M12 2 9 10l3 12 3-12z"/><path d="M4 8l5 4M20 8l-5 4"/>'),
   nova: svg('<circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="9" stroke-dasharray="2 3"/>'),
+  // Trunks
+  meteor: svg('<circle cx="15" cy="15" r="5"/><path d="M3 3l8 8M7 3l6 6M3 7l6 6"/>'),
+  tempest: svg('<path d="M4 8h12a3 3 0 1 0-3-3M3 12h17M5 16h10a3 3 0 1 1-3 3"/><path d="M19 4l2 2M20 15l2-1"/>'),
+  phoenix: svg('<path d="M12 21c-5-3-8-6-8-10 0-2.5 2-4 4-4 1.6 0 3 1 4 2.5C13 8 14.4 7 16 7c2 0 4 1.5 4 4 0 4-3 7-8 10z"/><path d="M12 3v3M8 2l1 3M16 2l-1 3"/>'),
+  phantom: svg('<path d="M7 21V11a5 5 0 0 1 10 0v10l-2-1.5-1.5 1.5-1.5-1.5-1.5 1.5L9 19.5z"/><path d="M2 10h3M2 14h3M19 10h3M19 14h3"/>'),
+  crown: svg('<path d="M3 18 2 7l5 4 5-7 5 7 5-4-1 11z"/><path d="M4 21h16"/>'),
+  zero: svg('<circle cx="12" cy="12" r="10"/><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7"/>'),
+  relic: svg('<path d="M12 2 4 8l8 14 8-14z"/><path d="M4 8h16M9 8l3 14 3-14M8 2.8 9 8M16 2.8 15 8"/>'),
 };

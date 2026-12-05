@@ -13,8 +13,12 @@ export interface GunStats {
   damage: number;
   /** Seconds between shots. */
   interval: number;
-  /** Bullets per shot. */
+  /** Bullets per round fired. */
   pellets: number;
+  /** Rounds in a clip; 0 for a gun that never reloads. */
+  clip: number;
+  /** Seconds to reload a clip. */
+  reload: number;
   /** Angle the pellets fan across, in radians. */
   fan: number;
   /** Random stray of each bullet either way, in radians. */
@@ -33,7 +37,7 @@ export interface GunStats {
   kick: number;
 }
 
-export const GUN_STAT_KEYS: (keyof GunStats)[] = ['damage', 'interval', 'pellets', 'fan', 'jitter', 'range', 'speed', 'pierce', 'crit', 'push', 'kick'];
+export const GUN_STAT_KEYS: (keyof GunStats)[] = ['damage', 'interval', 'pellets', 'clip', 'reload', 'fan', 'jitter', 'range', 'speed', 'pierce', 'crit', 'push', 'kick'];
 
 export interface GunDef {
   id: string;
@@ -88,7 +92,7 @@ export interface ZombieDef {
 }
 
 export interface ZombiesFile {
-  scaling: { hpBase: number; hpDoubleSecs: number; lateStart: number; lateHpPerSec: number; lateBitePerSec: number; bossHp: number };
+  scaling: { hpBase: number; hpDoubleSecs: number; lateStart: number; lateHpPerSec: number; bossHp: number };
   kinds: ZombieDef[];
 }
 
@@ -117,6 +121,8 @@ export interface PerkDef {
   /** Player level needed. */
   level?: number;
   capstone?: boolean;
+  /** The branch's last and strongest perk: never offered at a level-up, only by the relic an elite or boss drops. */
+  trunk?: boolean;
 }
 
 export interface PerksFile {
@@ -179,6 +185,7 @@ export function checkDefs(name: DefName, data: unknown): string[] {
       for (const k of GUN_STAT_KEYS) num(gun.stats?.[k], `${gun.id} ${k}`);
       if ((gun.stats?.interval ?? 0) <= 0) out.push(`${gun.id}: interval must be above 0`);
       if ((gun.stats?.pellets ?? 0) < 1) out.push(`${gun.id}: needs at least 1 pellet`);
+      if ((gun.stats?.clip ?? 0) < 0 || (gun.stats?.reload ?? 0) < 0) out.push(`${gun.id}: clip and reload can't be negative`);
       if (!GUN_STAT_KEYS.includes(gun.special?.stat)) out.push(`${gun.id}: special upgrades an unknown stat`);
     }
     if (!Array.isArray(g.upgrades?.costs) || g.upgrades.costs.length < (g.upgrades?.max ?? 0)) out.push('upgrades: one cost per level');

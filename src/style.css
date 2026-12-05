@@ -210,7 +210,7 @@ input:focus-visible {
   z-index: 3;
 }
 
-#hud[hidden], #levels-btn[hidden], #dev-btn[hidden], #dev[hidden], #stats[hidden], #bossbar[hidden] { display: none; }
+#hud[hidden], #levels-btn[hidden], #dev-btn[hidden], #dev[hidden], #stats[hidden], #bossbar[hidden], .chip[hidden] { display: none; }
 #phone.editing #hud,
 #phone.editing #levels-btn,
 #phone.editing #dev-btn,
@@ -233,6 +233,20 @@ input:focus-visible {
   place-items: center;
   font-size: 1em;
 }
+
+.hearts { display: flex; gap: 0.3em; align-items: center; min-height: 1.7em; }
+.hearts .heart { display: grid; width: 1.6em; height: 1.6em; color: rgba(0, 0, 0, 0.55); filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.35)); }
+.hearts .heart .ico { width: 100%; height: 100%; }
+.hearts .heart.on {
+  color: var(--blood);
+  filter: drop-shadow(0 0 0.25em rgba(255, 59, 59, 0.6)) drop-shadow(0 1px 1px #000);
+  animation: beat 1.4s ease-in-out infinite;
+}
+.hearts .heart.lost { animation: heart-lost 0.5s ease-out; }
+@keyframes heart-lost { 0% { color: #fff; transform: scale(1.5); } 100% { transform: scale(1); } }
+#hud.low .hearts .heart.on { animation-duration: 0.55s; }
+.hearts.grace .heart.on { animation: grace-blink 0.22s steps(2) infinite; }
+@keyframes grace-blink { 50% { opacity: 0.35; } }
 
 .hp-ico {
   color: var(--blood);
@@ -305,6 +319,17 @@ input:focus-visible {
   background: linear-gradient(90deg, var(--toxic-2), var(--toxic));
   box-shadow: 0 0 0.6em var(--toxic-glow);
 }
+
+.ammo { display: flex; align-items: center; gap: 0.45em; font-size: 0.85em; font-weight: 800; letter-spacing: 0.06em; color: #ffe08a; text-shadow: 0 1px 2px #000; }
+.ammo[hidden] { display: none; }
+.ammo .ammo-ico { display: grid; width: 1.3em; height: 1.3em; }
+.ammo .ammo-ico .ico { width: 100%; height: 100%; }
+.ammo b { min-width: 5.2em; font-variant-numeric: tabular-nums; }
+.ammo i { flex: 0 1 7em; height: 0.45em; border-radius: 0.3em; background: rgba(0, 0, 0, 0.6); overflow: hidden; }
+.ammo i > span { display: block; height: 100%; background: #ffcc2e; transition: width 0.08s linear; }
+.ammo.low { color: #ff8a5c; }
+.ammo.reloading { color: #fff; }
+.ammo.reloading i > span { background: #9fd8ff; transition: none; }
 
 .lv-badge {
   width: 1.7em;
@@ -832,6 +857,25 @@ input:focus-visible {
   cursor: pointer;
 }
 #dev-btn:hover { border-color: var(--hazard); }
+#sound-btn {
+  position: absolute;
+  right: 5.2em;
+  top: calc(6.2em + env(safe-area-inset-top));
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 2.1em;
+  height: 1.9em;
+  padding: 0;
+  font-size: 0.8em;
+  color: #fff;
+  background: rgba(8, 11, 7, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 0.5em;
+  cursor: pointer;
+}
+#sound-btn .ico { width: 1.2em; height: 1.2em; }
+#sound-btn[hidden] { display: none; }
 
 #dev {
   position: absolute;
@@ -1857,6 +1901,7 @@ input:focus-visible {
 
 .gun-detail { display: flex; flex-direction: column; gap: 0.5em; margin-bottom: 0.6em; }
 .gun-detail .blurb { margin: 0; color: var(--muted); font-size: 0.92em; }
+.gun-detail .mag { margin: 0; color: var(--muted); font-size: 0.8em; letter-spacing: 0.08em; text-transform: uppercase; }
 .gun-detail .btn:disabled { opacity: 0.5; cursor: default; filter: grayscale(0.6); }
 
 .gun-bars { display: flex; flex-direction: column; gap: 0.25em; }
@@ -1989,6 +2034,16 @@ input:focus-visible {
 }
 .node .gem .ico { transform: rotate(-45deg); width: 1.2em; height: 1.2em; }
 .node.cap .gem { width: 2.5em; height: 2.5em; }
+.node.trunk .gem {
+  width: 2.9em;
+  height: 2.9em;
+  outline: 2px solid #ffcc2e;
+  outline-offset: 3px;
+}
+.node.trunk.locked .gem, .node.trunk.open .gem { filter: grayscale(0.7) brightness(0.6); }
+.chip.relic { color: #ffcc2e; animation: relic-pulse 1.6s ease-in-out infinite; }
+@keyframes relic-pulse { 50% { box-shadow: 0 0 0.8em -0.1em #ffcc2e; } }
+.lu.relic h2 { color: #ffcc2e; }
 .node.locked .gem { filter: grayscale(1) brightness(0.45); }
 .node.open .gem { filter: saturate(0.6) brightness(0.8); }
 .node.offered .gem { box-shadow: 0 0 0 2px #fff, 0 0 1em 0.1em var(--c); }

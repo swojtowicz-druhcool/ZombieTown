@@ -18,7 +18,9 @@ const TABS: { id: DefName; label: string }[] = [
 const GUN_HINTS: Record<keyof GunStats, string> = {
   damage: 'Damage of each bullet',
   interval: 'Seconds between shots',
-  pellets: 'Bullets per shot',
+  pellets: 'Bullets per round fired',
+  clip: 'Rounds per clip (0 = never reloads)',
+  reload: 'Seconds to reload a clip',
   fan: 'Angle the pellets spread over (radians)',
   jitter: 'Random stray per bullet (radians)',
   range: 'Aim range (1 = base)',
@@ -32,7 +34,7 @@ const GUN_HINTS: Record<keyof GunStats, string> = {
 const ZOMBIE_FIELDS: [keyof ZombieDef, string, string][] = [
   ['hp', 'Health', 'At the start of a run; grows with time'],
   ['speed', 'Speed', 'Pixels per second'],
-  ['bite', 'Bite', 'Damage per second while touching you'],
+  ['bite', 'Bite', 'Hearts one hit takes'],
   ['radius', 'Body radius', 'In cells, for walls and crowding'],
   ['hitR', 'Hit radius', 'Pixels; how easy it is to hit'],
   ['scale', 'Sprite scale', ''],
@@ -303,7 +305,7 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
         h.textContent = b.name;
         listEl.append(h);
         for (const p of d.perks.filter((x) => x.branch === b.id).sort((x, y) => x.tier - y.tier)) {
-          listEl.append(listItem(p.id, p.name, `tier ${p.tier}${p.capstone ? ' · capstone' : ''}`, b.color));
+          listEl.append(listItem(p.id, p.name, `tier ${p.tier}${p.trunk ? ' · trunk' : p.capstone ? ' · capstone' : ''}`, b.color));
         }
       }
       listEl.append(smallBtn('+ New perk', () => {
@@ -356,7 +358,9 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
     const showPreview = () => {
       const s = { ...gun.stats };
       const dps = (s.damage * s.pellets) / s.interval;
-      preview.textContent = `${s.pellets > 1 ? `${s.pellets} × ` : ''}${s.damage} damage every ${s.interval}s = ${dps.toFixed(1)} damage/s if every bullet lands`;
+      const cycle = s.clip > 0 ? s.clip * s.interval + s.reload : 0;
+      const held = cycle ? (s.damage * s.pellets * s.clip) / cycle : dps;
+      preview.textContent = `${s.pellets > 1 ? `${s.pellets} × ` : ''}${s.damage} damage every ${s.interval}s = ${dps.toFixed(1)} damage/s, ${held.toFixed(1)} counting reloads, if every bullet lands`;
     };
     showPreview();
     const statFields = GUN_STAT_KEYS.map((k) =>
@@ -405,13 +409,12 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
       const f = (key: keyof typeof s, label: string, hint: string) => field(label, numInput(s[key], (v) => { s[key] = v; touched(); }), hint);
       formEl.append(
         section(
-          'Health and bite over a run',
+          'Health over a run',
           grid(
             f('hpBase', 'Health multiplier', 'Every zombie\'s health × this'),
             f('hpDoubleSecs', 'Health doubles after', 'Seconds; health grows by its base every this long'),
             f('lateStart', 'Late game from', 'Seconds; past this both grow faster'),
             f('lateHpPerSec', 'Late health growth', 'Extra share per second past late start'),
-            f('lateBitePerSec', 'Late bite growth', 'Extra share per second past late start'),
             f('bossHp', 'Boss health ×', 'On top of the rest'),
           ),
         ),
@@ -598,6 +601,7 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
           field('Max ranks', numInput(perk.max, (v) => { perk.max = Math.max(0, Math.round(v)); touched(); }, '1'), '0 = no cap'),
           field('Player level', numInput(perk.level ?? 0, (v) => { if (v > 0) perk.level = Math.round(v); else delete perk.level; touched(); }, '1'), 'Needed before it is offered; 0 = any'),
           field('Capstone', check(!!perk.capstone, (v) => { if (v) perk.capstone = true; else delete perk.capstone; touched(true); renderPreviewTree(); })),
+          field('Trunk', check(!!perk.trunk, (v) => { if (v) perk.trunk = true; else delete perk.trunk; touched(true); renderPreviewTree(); }), 'Never offered at level-ups; only a relic from an elite or boss grants it'),
         ),
         field('Description', textInput(perk.desc, (v) => { perk.desc = v; showDesc(); touched(); }, true), '{name} shows a value, {name%} shows it as a percent'),
         descOut,

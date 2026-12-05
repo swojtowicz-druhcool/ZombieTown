@@ -72,7 +72,11 @@ export function mountArmory(host: HTMLElement): { render: () => void } {
       row.innerHTML = `<span>${label}</span><i><em style="width:${Math.round(v * 100)}%"></em></i>`;
       statBox.append(row);
     }
-    detail.append(blurb, statBox);
+    const s = gunStats(gun.id, armory.levels[gun.id]);
+    const mag = document.createElement('p');
+    mag.className = 'mag';
+    mag.textContent = s.clip > 0 ? `${Math.round(s.clip)} rounds · ${s.reload.toFixed(1)}s reload` : 'Never reloads';
+    detail.append(blurb, statBox, mag);
 
     if (!owned) {
       const buy = document.createElement('button');

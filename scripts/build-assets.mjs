@@ -509,6 +509,38 @@ function figure(png, cell) {
   return { foot: [Math.round(median(feetX)), Math.round(median(feetY))], height: Math.round(median(heights)) };
 }
 
+/**
+ * Where the gun's muzzle is, per facing, as [x, y] sheet pixels from the feet: the centre of the
+ * muzzle-flash pixels (bright yellow) the shooting sheets draw, over all their frames.
+ */
+function muzzles(sheets, cell, foot) {
+  const out = [];
+  for (let row = 0; row < FACINGS; row++) {
+    let sx = 0;
+    let sy = 0;
+    let n = 0;
+    for (const png of sheets) {
+      for (let f = 0; f < FRAMES; f++) {
+        for (let y = 0; y < cell; y++) {
+          for (let x = 0; x < cell; x++) {
+            const px = f * cell + x;
+            const py = row * cell + y;
+            if (png.alpha(px, py) < 128) continue;
+            const [r, g, b] = png.rgb(px, py);
+            if (r > 220 && g > 170 && b < 140) {
+              sx += x;
+              sy += y;
+              n++;
+            }
+          }
+        }
+      }
+    }
+    out.push(n ? [Math.round(sx / n - foot[0]), Math.round(sy / n - foot[1])] : null);
+  }
+  return out.every(Boolean) ? out : undefined;
+}
+
 /** Centre of all solid pixels across a strip's frames. */
 function stripCentre(png, cell) {
   let sx = 0;
@@ -579,7 +611,9 @@ function buildPlayer(name) {
   const fig = figure(first, cell);
   const sheets = {};
   for (const f of files) sheets[f.replace(/\.png$/, '')] = `${name}/${f}`;
-  const out = { name, cell, frames: FRAMES, facings: FACINGS, foot: fig.foot, height: fig.height, sheets };
+  const shooting = files.filter((f) => /^(Attack1|\w+Attack)\.png$/.test(f)).map((f) => readPng(path.join(dir, f)));
+  const muzzle = muzzles(shooting, cell, fig.foot);
+  const out = { name, cell, frames: FRAMES, facings: FACINGS, foot: fig.foot, height: fig.height, muzzle, sheets };
   fs.writeFileSync(path.join(dir, 'player.json'), JSON.stringify(out, null, 1));
   console.log(`${dir}/player.json: ${files.length} sheets`);
 }

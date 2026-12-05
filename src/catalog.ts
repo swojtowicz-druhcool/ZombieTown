@@ -75,8 +75,27 @@ export interface PlayerLook {
   frames: number;
   foot: [number, number];
   height: number;
+  /** Per facing, the gun's muzzle as [x, y] sheet pixels from the feet (npm run assets measures it). */
+  muzzle?: [number, number][];
   /** Sheet name to its file under assets/characters. */
   sheets: Record<string, string>;
+}
+
+/** On-screen height of the player, in world units, like ZOMBIE_H. */
+export const PLAYER_H = 80;
+
+/** The sheet row (of 8) for a screen angle. */
+export function facingRow(face: number): number {
+  return ((Math.round(face / (Math.PI / 4)) % 8) + 8) % 8;
+}
+
+/** The player's muzzle for a facing, in world units on screen from the feet; null before the art loads. */
+export function muzzleAt(face: number): { x: number; y: number } | null {
+  const look = catalog.player;
+  const m = look?.muzzle?.[facingRow(face)];
+  if (!look || !m) return null;
+  const k = PLAYER_H / Math.max(1, look.height);
+  return { x: m[0] * k, y: m[1] * k };
 }
 
 export interface Catalog {

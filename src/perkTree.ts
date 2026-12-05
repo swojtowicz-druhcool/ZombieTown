@@ -65,7 +65,7 @@ export function renderTree(host: HTMLElement, branchId: string, opts: TreeOpts =
     inTier.forEach((p, i) => {
       pos.set(p.id, {
         x: ((i + 1) / (inTier.length + 1)) * 100,
-        y: tiers.length > 1 ? 8 + (row / (tiers.length - 1)) * 76 : 40,
+        y: tiers.length > 1 ? 7 + (row / (tiers.length - 1)) * 80 : 40,
       });
     });
   });
@@ -100,6 +100,7 @@ export function renderTree(host: HTMLElement, branchId: string, opts: TreeOpts =
     if (p.id === opts.focus) node.classList.add('focus');
     if (opts.path?.has(p.id)) node.classList.add('lit');
     if (p.capstone) node.classList.add('cap');
+    if (p.trunk) node.classList.add('trunk');
     node.style.left = `${at.x}%`;
     node.style.top = `${at.y}%`;
     node.title = p.name;
