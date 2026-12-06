@@ -16,6 +16,7 @@ export const icon = {
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   pin: svg('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>'),
   play: svg('<path d="M7 4.5v15l13-7.5z"/>', true),
+  pause: svg('<rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/>', true),
   up: svg('<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>'),
   down: svg('<path d="M12 5v14M5.5 12.5 12 19l6.5-6.5"/>'),
   edit: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),

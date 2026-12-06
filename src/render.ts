@@ -6,7 +6,6 @@ import { PERIOD, spreadAlpha, spreadsAt, wallEdgeSet, type Spread } from './terr
 import type { Camera, Dir, LayerId, ObjCat, Piece } from './types';
 import {
   ATTACK_S,
-  CORPSE_MS,
   type Bullet,
   type Corpse,
   type FxBurst,
@@ -154,10 +153,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
   const { map, cam } = game;
   const zoom = cam.zoom;
   const sh = game.shake;
-  const shakeX = sh > 0 ? Math.sin(performance.now() * 0.05) * sh : 0;
-  const shakeY = sh > 0 ? Math.cos(performance.now() * 0.07) * sh * 0.6 : 0;
+  const shakeX = sh > 0 ? Math.sin(game.clock() * 0.05) * sh : 0;
+  const shakeY = sh > 0 ? Math.cos(game.clock() * 0.07) * sh * 0.6 : 0;
   const screen = (gx: number, gy: number) => worldToScreen(gx, gy, cam, view, shakeX, shakeY);
-  const now = performance.now();
+  const now = game.clock();
 
   ctx.fillStyle = '#0d0e0c';
   ctx.fillRect(0, 0, view.w, view.h);
@@ -238,8 +237,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
     const at = screen(pick.gx, pick.gy);
     batch.push({ depth: pick.gx + pick.gy + 0.2, draw: (c) => (pick.relic ? drawRelic(c, at, u, now) : drawPickup(c, at, u)) });
   }
+  // Bodies stay for the whole run, so skip the ones off screen.
   for (const corpse of game.corpses) {
-    batch.push({ depth: corpse.gx + corpse.gy, draw: (c) => drawCorpse(c, corpse, screen(corpse.gx, corpse.gy), zoom, now) });
+    const at = screen(corpse.gx, corpse.gy);
+    if (cull(at.x, at.y, 0, 0, view, 160 * zoom)) continue;
+    batch.push({ depth: corpse.gx + corpse.gy, draw: (c) => drawCorpse(c, corpse, at, zoom, now) });
   }
   for (const z of game.zombies) {
     batch.push({
@@ -752,8 +754,6 @@ function drawRelic(ctx: CanvasRenderingContext2D, p: Pt, u: number, now: number)
 const ZOMBIE_H = 80;
 const WALK_FPS = 15;
 const DIE_FPS = 18;
-/** The last part of a corpse's life spent fading out. */
-const CORPSE_FADE_MS = 700;
 /** Zombie speed the walk animation is timed for; faster ones step faster. */
 const WALK_SPEED = 78 * (TW / 128);
 
@@ -826,10 +826,7 @@ function drawCorpse(ctx: CanvasRenderingContext2D, c: Corpse, p: Pt, zoom: numbe
   if (!look || !file) return;
   const age = now - c.t0;
   const frame = Math.min(look.frames - 1, Math.floor((age / 1000) * DIE_FPS));
-  ctx.save();
-  ctx.globalAlpha = Math.max(0, Math.min(1, (CORPSE_MS - age) / CORPSE_FADE_MS));
   drawFrame(ctx, look, packUrl(file), frame, c.face, p, lookScale(look, c.scale, zoom));
-  ctx.restore();
 }
 
 /** Stand-in while a zombie's sheet is still loading. */

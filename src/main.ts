@@ -124,6 +124,13 @@ levelsBtn.innerHTML = icon.map;
 levelsBtn.setAttribute('aria-label', 'Levels');
 levelsBtn.title = 'Levels';
 levelsBtn.hidden = true;
+const pauseBtn = document.createElement('button');
+pauseBtn.id = 'pause-btn';
+pauseBtn.type = 'button';
+pauseBtn.innerHTML = icon.pause;
+pauseBtn.setAttribute('aria-label', 'Pause');
+pauseBtn.title = 'Pause (P / Esc)';
+pauseBtn.addEventListener('click', () => togglePause());
 const picker = document.createElement('div');
 picker.id = 'picker';
 picker.hidden = true;
@@ -153,7 +160,7 @@ picker.innerHTML = `
     </form>
   </div>`;
 hud.hidden = true;
-(hud.querySelector('.hud-btns') as HTMLElement).append(devBtn, soundBtn, levelsBtn);
+(hud.querySelector('.hud-btns') as HTMLElement).append(devBtn, pauseBtn, soundBtn, levelsBtn);
 (hud.querySelector('.hud-top') as HTMLElement).append(stats);
 phone.append(hud, stageBanner, bossBar, banner, modal, dev, picker, loading);
 const touch = mountTouchControls(phone, canvas);
@@ -182,6 +189,17 @@ function resize(): void {
 
 let game: Game | null = null;
 
+function togglePause(on = !game?.paused): void {
+  if (!game) return;
+  game.setPaused(on);
+  if (game.paused) input.dash = false;
+}
+
+// Leaving the tab or app pauses the run.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) togglePause(true);
+});
+
 window.addEventListener('keydown', (ev) => {
   if (ev.target instanceof Element && ev.target.closest('#dev, #game-editor')) return;
   // The editor's size box, sliders and type list take their own keys.
@@ -193,6 +211,10 @@ window.addEventListener('keydown', (ev) => {
   if (ev.code === 'KeyM' && !ev.repeat) {
     setMuted(!isMuted());
     syncSoundBtn();
+    return;
+  }
+  if ((ev.code === 'KeyP' || ev.code === 'Escape') && !ev.repeat && game && (game.paused || game.canPause)) {
+    togglePause();
     return;
   }
   if (ev.code === 'Space') ev.preventDefault();
@@ -329,11 +351,57 @@ function syncStage(game: Game, view: View, dt: number): void {
 
 let shownOffer = -1;
 let shownOver = false;
+let shownPause = false;
+
+/** The run so far: kills, time, level and stage. */
+function tally(game: Game): HTMLElement {
+  const t = Math.floor(game.time);
+  const line = document.createElement('div');
+  line.className = 'tally';
+  for (const [value, label] of [
+    [String(game.kills), 'Kills'],
+    [`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 'Survived'],
+    [String(game.level), 'Level'],
+    [game.endless ? 'Endless' : `${game.stage + 1}/${STAGES.length}`, 'Stage'],
+  ]) {
+    const cell = document.createElement('div');
+    const b = document.createElement('b');
+    b.textContent = value;
+    const span = document.createElement('span');
+    span.textContent = label;
+    cell.append(b, span);
+    line.append(cell);
+  }
+  return line;
+}
+
+function pauseCard(game: Game): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'over paused';
+  const title = document.createElement('h2');
+  title.textContent = 'Paused';
+  const levels = document.createElement('button');
+  levels.type = 'button';
+  levels.className = 'btn ghost';
+  levels.innerHTML = `${icon.map}<span>Levels</span>`;
+  levels.addEventListener('click', () => levelsBtn.click());
+  const resume = document.createElement('button');
+  resume.type = 'button';
+  resume.className = 'btn primary';
+  resume.innerHTML = `${icon.play}<span>Resume</span>`;
+  resume.addEventListener('click', () => togglePause(false));
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  actions.append(levels, resume);
+  wrap.append(title, tally(game), actions);
+  return wrap;
+}
 let onSpace = () => {};
 
 function syncUi(game: Game): void {
+  if (!game.paused) shownPause = false;
   touch.sync(
-    !game.editing && !game.picking && !game.offer && !game.over && !game.cleared && !hud.hidden,
+    game.canPause && !game.paused && !hud.hidden,
     game.rank('dash') > 0,
   );
   const hearts = hud.querySelector('#hp') as HTMLElement;
@@ -405,7 +473,13 @@ function syncUi(game: Game): void {
     });
     modal.replaceChildren(wrap);
   } else if (!game.offer && !game.over && !game.cleared) {
-    if (!modal.hidden && !shownOver) {
+    if (game.paused) {
+      if (!shownPause) {
+        shownPause = true;
+        modal.replaceChildren(pauseCard(game));
+        modal.hidden = false;
+      }
+    } else if (!modal.hidden && !shownOver) {
       modal.hidden = true;
       shownOffer = -1;
     }
@@ -419,23 +493,7 @@ function syncUi(game: Game): void {
     wrap.className = game.cleared ? 'over won' : 'over';
     const title = document.createElement('h2');
     title.textContent = game.cleared ? 'Level cleared' : 'You died';
-    const t2 = Math.floor(game.time);
-    const line = document.createElement('div');
-    line.className = 'tally';
-    for (const [value, label] of [
-      [String(game.kills), 'Kills'],
-      [`${Math.floor(t2 / 60)}:${String(t2 % 60).padStart(2, '0')}`, 'Survived'],
-      [String(game.level), 'Level'],
-      [game.endless ? 'Endless' : `${game.stage + 1}/${STAGES.length}`, 'Stage'],
-    ]) {
-      const cell = document.createElement('div');
-      const b = document.createElement('b');
-      b.textContent = value;
-      const span = document.createElement('span');
-      span.textContent = label;
-      cell.append(b, span);
-      line.append(cell);
-    }
+    const line = tally(game);
     const earned = document.createElement('p');
     earned.className = 'earned';
     earned.innerHTML = `${perkIcons.coin}<b>+${game.cashEarned}</b> cash${game.cleared ? ' (clear bonus included)' : ''} · ${armory.cash} in the bank · spend it in the Armory`;
@@ -769,7 +827,10 @@ async function boot(): Promise<void> {
       void openPicker();
       return true;
     },
-    pause: suspendAudio,
+    pause: () => {
+      togglePause(true);
+      suspendAudio();
+    },
     resume: unlockAudio,
   });
   await openPicker();

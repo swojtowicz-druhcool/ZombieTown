@@ -64,8 +64,8 @@ export interface Corpse extends Actor {
   die: number;
 }
 
-/** How long a corpse stays on the ground, fade included. */
-export const CORPSE_MS = 4000;
+/** Bodies stay where they fell; past this many the oldest are cleared to keep drawing cheap. */
+export const MAX_CORPSES = 600;
 /** One melee swing: an attack animation's 15 frames at 20 fps. */
 export const ATTACK_S = 0.75;
 
@@ -313,8 +313,12 @@ export class Game {
   face = Math.PI / 2;
   shake = 0;
   over = false;
-  /** performance.now() when the player went down, for the death animation. */
+  /** clock() when the player went down, for the death animation. */
   diedAt = 0;
+  /** Frozen: nothing moves, spawns or animates until resumed. */
+  paused = false;
+  private pausedAt = 0;
+  private pausedMs = 0;
   offer: Perk[] | null = null;
   offerId = 0;
   levelId = 'town';
@@ -470,13 +474,34 @@ export class Game {
     this.move(ent, d.gx, d.gy, ent.radius);
   }
 
+  /** Milliseconds that stop while paused; effects and animations are timed by this, not the wall clock. */
+  clock(): number {
+    return (this.paused ? this.pausedAt : performance.now()) - this.pausedMs;
+  }
+
+  /** Whether the run can be paused now: playing, with no menu up. */
+  get canPause(): boolean {
+    return !this.picking && !this.editing && !this.offer && !this.over && !this.cleared;
+  }
+
+  setPaused(on: boolean): void {
+    if (on === this.paused || (on && !this.canPause)) return;
+    if (on) this.pausedAt = performance.now();
+    else this.pausedMs += performance.now() - this.pausedAt;
+    this.paused = on;
+  }
+
   update(dt: number): void {
+    if (this.paused) {
+      if (this.canPause) return;
+      this.setPaused(false);
+    }
     this.shake = Math.max(0, this.shake - dt * 18);
     for (const z of this.zombies) z.hit = Math.max(0, z.hit - dt);
     this.playerHurt = Math.max(0, this.playerHurt - dt);
-    const now = performance.now();
+    const now = this.clock();
     this.fx = this.fx.filter((f) => now - f.t0 < f.life * 1000);
-    this.corpses = this.corpses.filter((c) => now - c.t0 < CORPSE_MS);
+    if (this.corpses.length > MAX_CORPSES) this.corpses.splice(0, this.corpses.length - MAX_CORPSES);
     this.rings = this.rings.filter((r) => now - r.t0 < r.life * 1000);
 
     this.saveCash(this.over || this.cleared || this.picking);
@@ -902,11 +927,11 @@ export class Game {
     }
     this.hp = 0;
     this.over = true;
-    this.diedAt = performance.now();
+    this.diedAt = this.clock();
   }
 
   private ring(at: Actor, r: number, color: string, life = 0.4): void {
-    this.rings.push({ gx: at.gx, gy: at.gy, t0: performance.now(), life, r, color });
+    this.rings.push({ gx: at.gx, gy: at.gy, t0: this.clock(), life, r, color });
   }
 
   /** Nearest live zombie within maxD; `ground` measures across the iso ground, as the range ellipse does. */
@@ -1024,7 +1049,7 @@ export class Game {
       gx: muzzle.gx,
       gy: muzzle.gy,
       lift: m ? GUN_LIFT : 18 * U,
-      t0: performance.now(),
+      t0: this.clock(),
       life: 8 / 24,
       angle: base,
     });
@@ -1170,7 +1195,7 @@ export class Game {
     b.hits.push(z);
     const wasSlow = (z.slow ?? 0) > 0;
     this.damage(z, b.damage);
-    if (b.crit) this.fx.push({ name: 'hit_flash', gx: z.gx, gy: z.gy, t0: performance.now(), life: 8 / 20 });
+    if (b.crit) this.fx.push({ name: 'hit_flash', gx: z.gx, gy: z.gy, t0: this.clock(), life: 8 / 20 });
     if (b.kind === 'shot') {
       const frost = this.rank('frost');
       if (frost) {
@@ -1267,11 +1292,11 @@ export class Game {
     const look = lookOf(z);
     const splash = splashFor(z);
     if (splash) {
-      this.fx.push({ name: splash, gx: z.gx, gy: z.gy, t0: performance.now(), life: 15 / 24, scale: Math.min(2, z.scale), lift: 36 * z.scale * U });
+      this.fx.push({ name: splash, gx: z.gx, gy: z.gy, t0: this.clock(), life: 15 / 24, scale: Math.min(2, z.scale), lift: 36 * z.scale * U });
     }
     if (look && z.look) {
       const die = Math.floor(Math.random() * Math.max(1, look.die.length));
-      this.corpses.push({ gx: z.gx, gy: z.gy, face: z.face ?? Math.PI / 2, t0: performance.now(), scale: z.scale, look: z.look, die });
+      this.corpses.push({ gx: z.gx, gy: z.gy, face: z.face ?? Math.PI / 2, t0: this.clock(), scale: z.scale, look: z.look, die });
     }
     if (z.kind === 'brute') this.shake = Math.max(this.shake, 6);
   }
@@ -1390,6 +1415,7 @@ export class Game {
   }
 
   restart(): void {
+    this.setPaused(false);
     this.rebuild();
     this.zombies = [];
     this.bullets = [];
