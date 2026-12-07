@@ -2039,17 +2039,15 @@ input:focus-visible {
   background: rgba(0, 0, 0, 0.28);
 }
 .perk-tree svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.perk-tree line { stroke: rgba(255, 255, 255, 0.14); stroke-width: 2; }
-.perk-tree line.done { stroke: color-mix(in srgb, var(--c) 55%, transparent); }
-.perk-tree line.lit { stroke: var(--hazard); stroke-width: 3; stroke-dasharray: 4 3; }
+.perk-tree > svg path { fill: none; stroke-linecap: round; stroke: rgba(255, 255, 255, 0.14); stroke-width: 2; }
+.perk-tree > svg path.done { stroke: color-mix(in srgb, var(--c) 55%, transparent); }
+.perk-tree > svg path.lit { stroke: var(--hazard); stroke-width: 3; stroke-dasharray: 4 3; }
 
 .perk-tree .node {
   position: absolute;
   transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.15em;
+  display: grid;
+  place-items: center;
   padding: 0;
   border: 0;
   background: none;
@@ -2084,6 +2082,19 @@ input:focus-visible {
 .node.offered .gem { box-shadow: 0 0 0 2px #fff, 0 0 1em 0.1em var(--c); }
 .node.lit .gem { box-shadow: 0 0 0 2px var(--hazard), 0 0 0.8em -0.1em var(--hazard); }
 .node.focus .gem { transform: rotate(45deg) scale(1.18); box-shadow: 0 0 0 3px #fff, 0 0 1.2em 0.2em var(--c); filter: none; }
+.node .under {
+  position: absolute;
+  top: calc(100% + 0.5em);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1em;
+  pointer-events: none;
+}
+.node.focus .under { top: calc(100% + 0.75em); }
+.node.cap .under, .node.trunk .under { top: calc(100% + 0.65em); }
 .node .pips { min-height: 0.5em; font-size: 0.7em; font-weight: 800; color: var(--hazard); }
 .node .pips i { width: 0.5em; height: 0.5em; border-radius: 50%; }
 
@@ -2386,9 +2397,9 @@ input:focus-visible {
 .lu-branch { background: #fff; }
 
 .lu-panel .perk-tree { background: transparent; }
-.lu-panel .perk-tree line { stroke: #9aa6e8; stroke-width: 3; }
-.lu-panel .perk-tree line.done { stroke: #5f74e6; }
-.lu-panel .perk-tree line.lit { stroke: #2fc6e8; stroke-width: 3; stroke-dasharray: 5 3; }
+.lu-panel .perk-tree > svg path { stroke: #9aa6e8; stroke-width: 3; }
+.lu-panel .perk-tree > svg path.done { stroke: #5f74e6; }
+.lu-panel .perk-tree > svg path.lit { stroke: #2fc6e8; stroke-width: 3; stroke-dasharray: 5 3; }
 .lu-panel .node .gem,
 .lu-choice .gem {
   color: #fff;
@@ -2396,7 +2407,7 @@ input:focus-visible {
   border: 2px solid #e8ecff;
   box-shadow: 0 0.15em 0 #4a56b8;
 }
-.lu-panel .node.locked .gem { filter: saturate(0.25) brightness(0.92); opacity: 0.7; }
+.lu-panel .node.locked .gem { filter: saturate(0.15) brightness(0.95); }
 .lu-panel .node.open .gem { filter: saturate(0.6); }
 .lu-panel .node.offered .gem { box-shadow: 0 0.15em 0 #4a56b8, 0 0 0 2px #fff, 0 0 0.8em 0.1em #8fa0ff; filter: none; }
 .lu-panel .node.lit .gem { box-shadow: 0 0.15em 0 #4a56b8, 0 0 0 2px #2fc6e8; }
@@ -2407,10 +2418,8 @@ input:focus-visible {
   box-shadow: 0 0 0 3px #5ff0ff, 0 0 1.1em 0.3em rgba(95, 240, 255, 0.75);
 }
 .lu-panel .node.trunk .gem { outline: none; color: #ffd84a; background: linear-gradient(160deg, #ff9a9a, #e0566a); border-color: #ffd2d2; box-shadow: 0 0.15em 0 #a3304a; }
-.lu-panel .node.trunk.locked .gem, .lu-panel .node.trunk.open .gem { filter: saturate(0.8); opacity: 0.85; }
+.lu-panel .node.trunk.locked .gem, .lu-panel .node.trunk.open .gem { filter: saturate(0.8); }
 .node .drop-tag {
-  position: absolute;
-  top: 100%;
   white-space: nowrap;
   font-size: 0.72em;
   font-weight: 800;
@@ -2576,7 +2585,7 @@ input:focus-visible {
   .pm-perk-panel { grid-template-columns: 1fr; }
 }
 .pm-perk-panel .perk-tree { font-size: 1.2em; height: 16em; }
-.lu .lu-panel { grid-template-columns: 1fr 13em; }
+.lu .lu-panel { grid-template-columns: 1fr 15em; }
 .lu .lu-panel .perk-tree { height: 14em; }
 #progress-map .perk-tree .node .gem { width: 2.6em; height: 2.6em; }
 #progress-map .perk-tree .node.trunk .gem { width: 3.1em; height: 3.1em; }
