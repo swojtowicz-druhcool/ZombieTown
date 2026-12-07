@@ -10,6 +10,8 @@ import {
   type Bullet,
   type Corpse,
   type FxBurst,
+  BOLT_LIFE,
+  type Bolt,
   type Game,
   type Gem,
   type Pickup,
@@ -242,7 +244,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
   }
   for (const pick of game.pickups) {
     const at = screen(pick.gx, pick.gy);
-    batch.push({ depth: pick.gx + pick.gy + 0.2, draw: (c) => (pick.relic ? drawRelic(c, at, u, now) : drawPickup(c, at, u)) });
+    batch.push({ depth: pick.gx + pick.gy + 0.2, draw: (c) => (pick.relic ? drawRelic(c, at, u, now) : pick.boon ? drawRelic(c, at, u, now, true) : drawPickup(c, at, u)) });
   }
   // Bodies stay for the whole run, so skip the ones off screen.
   for (const corpse of game.corpses) {
@@ -313,6 +315,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
     ctx.fill();
     ctx.restore();
   }
+
+  for (const bolt of game.bolts) drawBolt(ctx, bolt, screen, u, now);
 
   for (const fx of game.fx) drawBurst(ctx, fx, screen(fx.gx, fx.gy), now, zoom);
 
@@ -731,8 +735,41 @@ function drawPickup(ctx: CanvasRenderingContext2D, p: Pt, u: number): void {
   ctx.restore();
 }
 
-/** An elite's or boss's relic: a gold crystal, bobbing and glowing. */
-function drawRelic(ctx: CanvasRenderingContext2D, p: Pt, u: number, now: number): void {
+/** A boss-bonus lightning strike: a jagged bolt from the sky, then arcs between the zombies it hit. */
+function drawBolt(ctx: CanvasRenderingContext2D, bolt: Bolt, screen: (gx: number, gy: number) => Pt, u: number, now: number): void {
+  const k = Math.min(1, (now - bolt.t0) / (BOLT_LIFE * 1000));
+  const pts = bolt.pts.map((a) => screen(a.gx, a.gy)).map((q) => ({ x: q.x, y: q.y - 22 * u }));
+  const first = pts[0];
+  if (!first) return;
+  // Seeded by the bolt so it keeps its shape while it fades.
+  let seed = Math.floor(bolt.t0) % 9973;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+  const jag = (a: Pt, b: Pt, steps: number, amp: number) => {
+    ctx.moveTo(a.x, a.y);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      ctx.lineTo(a.x + (b.x - a.x) * t + rnd() * amp, a.y + (b.y - a.y) * t + rnd() * amp * 0.4);
+    }
+    ctx.lineTo(b.x, b.y);
+  };
+  ctx.save();
+  ctx.globalAlpha = 1 - k;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [w, color] of [[7, 'rgba(120,190,255,0.35)'], [2.4, '#eaf6ff']] as const) {
+    seed = Math.floor(bolt.t0) % 9973 + 1;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w * u;
+    ctx.beginPath();
+    jag({ x: first.x + rnd() * 30 * u, y: first.y - 260 * u }, first, 7, 26 * u);
+    for (let i = 1; i < pts.length; i++) jag(pts[i - 1]!, pts[i]!, 5, 16 * u);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** An elite's relic (a gold crystal), or the boss's trophy (a red one), bobbing and glowing. */
+function drawRelic(ctx: CanvasRenderingContext2D, p: Pt, u: number, now: number, boss = false): void {
   const bob = Math.sin(now / 260) * 3 * u;
   const glow = 0.55 + 0.25 * Math.sin(now / 180);
   ctx.save();
@@ -743,14 +780,14 @@ function drawRelic(ctx: CanvasRenderingContext2D, p: Pt, u: number, now: number)
   ctx.fill();
   ctx.translate(0, -18 * u + bob);
   const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 26 * u);
-  halo.addColorStop(0, `rgba(255,204,46,${glow})`);
-  halo.addColorStop(1, 'rgba(255,204,46,0)');
+  halo.addColorStop(0, boss ? `rgba(255,90,60,${glow})` : `rgba(255,204,46,${glow})`);
+  halo.addColorStop(1, boss ? 'rgba(255,90,60,0)' : 'rgba(255,204,46,0)');
   ctx.fillStyle = halo;
   ctx.beginPath();
   ctx.arc(0, 0, 26 * u, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#ffcc2e';
-  ctx.strokeStyle = '#7a4a00';
+  ctx.fillStyle = boss ? '#ff5a3c' : '#ffcc2e';
+  ctx.strokeStyle = boss ? '#5a0a00' : '#7a4a00';
   ctx.lineWidth = 1.4 * u;
   ctx.beginPath();
   ctx.moveTo(0, -13 * u);

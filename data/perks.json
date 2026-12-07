@@ -1,5 +1,5 @@
 {
-  "_note": "max 0 means no cap. In desc, {key} shows a value and {key%} shows it as a percent.",
+  "_note": "max 0 means no cap. In desc, {key} shows a value and {key%} shows it as a percent. Each branch is a diamond: tier 1 opens two tier-2 perks, either of which opens the tier-3 capstone (any: true), which opens the trunk (elite drop only). `at` is the editor position: [x % across, row]. Vault perks (a hidden branch) are never offered at level-ups; boss bonuses grant them. Boss bonuses: each effect is a stat boost (add is a share: 0.5 = +50%; hearts/pierce/pellets add whole units), lightning, or ranks of a perk.",
   "offer": {
     "choices": 3
   },
@@ -33,6 +33,12 @@
       "id": "tech",
       "name": "Gadgets",
       "color": "#b394ff"
+    },
+    {
+      "id": "vault",
+      "name": "Vault",
+      "color": "#9aa38c",
+      "hidden": true
     }
   ],
   "perks": [
@@ -41,6 +47,7 @@
       "name": "Hollow points",
       "branch": "fire",
       "tier": 1,
+      "at": [50, 0],
       "icon": "bullet",
       "max": 5,
       "desc": "Bullets hit harder: +{add} × the gun's base damage per rank",
@@ -53,105 +60,78 @@
       "name": "Crit rounds",
       "branch": "fire",
       "tier": 2,
+      "at": [22, 1],
       "icon": "crit",
       "max": 3,
+      "req": [
+        ["damage", 1]
+      ],
       "desc": "+{chance%} chance for double damage",
       "values": {
         "chance": 0.1
-      },
-      "req": [
-        [
-          "damage",
-          1
-        ]
-      ]
+      }
     },
     {
       "id": "pierce",
       "name": "Piercing",
       "branch": "fire",
       "tier": 2,
+      "at": [78, 1],
       "icon": "pierce",
       "max": 2,
+      "req": [
+        ["damage", 1]
+      ],
       "desc": "Bullets pass through {per} more zombie",
       "values": {
         "per": 1
-      },
-      "req": [
-        [
-          "damage",
-          2
-        ]
-      ]
+      }
     },
     {
       "id": "explode",
       "name": "Explosive rounds",
       "branch": "fire",
       "tier": 3,
+      "at": [50, 2],
       "icon": "burst",
       "max": 2,
+      "req": [
+        ["crit", 1],
+        ["pierce", 1]
+      ],
+      "any": true,
+      "capstone": true,
       "desc": "Hits burst for {share%} of their damage nearby; rank 2 is wider",
       "values": {
         "share": 0.33,
         "radius": 55,
         "radius2": 80
-      },
-      "req": [
-        [
-          "crit",
-          1
-        ],
-        [
-          "pierce",
-          1
-        ]
-      ]
-    },
-    {
-      "id": "exec",
-      "name": "Executioner",
-      "branch": "fire",
-      "tier": 4,
-      "icon": "skull",
-      "max": 1,
-      "desc": "Hits kill zombies under {below%} health; executed zombies drop double xp",
-      "values": {
-        "below": 0.15
-      },
-      "req": [
-        [
-          "explode",
-          2
-        ]
-      ],
-      "capstone": true
+      }
     },
     {
       "id": "doom",
       "name": "Doomsday rounds",
       "branch": "fire",
-      "tier": 5,
+      "tier": 4,
+      "at": [50, 3],
       "icon": "meteor",
       "max": 1,
+      "req": [
+        ["explode", 1]
+      ],
+      "trunk": true,
       "desc": "Every bullet deals {mult}× damage, and Executioner kills under {below%} health",
       "values": {
         "mult": 2,
         "below": 0.3
-      },
-      "req": [
-        [
-          "exec",
-          1
-        ]
-      ],
-      "trunk": true
+      }
     },
     {
       "id": "rate",
       "name": "Trigger job",
       "branch": "gun",
       "tier": 1,
+      "at": [50, 0],
       "icon": "trigger",
       "max": 5,
       "desc": "Shoot {faster%} more often",
@@ -160,138 +140,82 @@
       }
     },
     {
-      "id": "range",
-      "name": "Long barrel",
+      "id": "spread",
+      "name": "Fan fire",
       "branch": "gun",
-      "tier": 1,
-      "icon": "scope",
-      "max": 3,
-      "desc": "+{more%} range, and bullets fly that far",
+      "tier": 2,
+      "at": [22, 1],
+      "icon": "fan",
+      "max": 5,
+      "req": [
+        ["rate", 1]
+      ],
+      "desc": "+{add} bullet per shot",
       "values": {
-        "more": 0.25
+        "add": 1
       }
     },
     {
       "id": "reload",
       "name": "Speed loader",
       "branch": "gun",
-      "tier": 1,
+      "tier": 2,
+      "at": [78, 1],
       "icon": "mag",
       "max": 3,
+      "req": [
+        ["rate", 1]
+      ],
       "desc": "Reload {faster%} faster per rank",
       "values": {
         "faster": 0.2
       }
     },
     {
-      "id": "spread",
-      "name": "Fan fire",
-      "branch": "gun",
-      "tier": 2,
-      "icon": "fan",
-      "max": 5,
-      "desc": "+{add} bullet per shot",
-      "values": {
-        "add": 1
-      },
-      "req": [
-        [
-          "rate",
-          1
-        ]
-      ]
-    },
-    {
-      "id": "stop",
-      "name": "Stopping power",
-      "branch": "gun",
-      "tier": 2,
-      "icon": "push",
-      "max": 2,
-      "desc": "Hits knock zombies back",
-      "values": {
-        "push": 14
-      },
-      "req": [
-        [
-          "range",
-          1
-        ]
-      ]
-    },
-    {
-      "id": "rico",
-      "name": "Ricochet",
-      "branch": "gun",
-      "tier": 3,
-      "icon": "bounce",
-      "max": 2,
-      "desc": "Bullets bounce to {per} more zombie",
-      "values": {
-        "per": 1,
-        "reach": 260
-      },
-      "req": [
-        [
-          "spread",
-          2
-        ],
-        [
-          "stop",
-          1
-        ]
-      ]
-    },
-    {
       "id": "storm",
       "name": "Bullet storm",
       "branch": "gun",
-      "tier": 4,
+      "tier": 3,
+      "at": [50, 2],
       "icon": "ring",
       "max": 1,
+      "req": [
+        ["spread", 1],
+        ["reload", 1]
+      ],
+      "any": true,
+      "capstone": true,
       "desc": "Every {every}s, fire a ring of {bullets} bullets",
       "values": {
         "every": 8,
         "bullets": 16
-      },
-      "req": [
-        [
-          "rico",
-          1
-        ],
-        [
-          "rate",
-          3
-        ]
-      ],
-      "capstone": true
+      }
     },
     {
       "id": "tempest",
       "name": "Lead tempest",
       "branch": "gun",
-      "tier": 5,
+      "tier": 4,
+      "at": [50, 3],
       "icon": "tempest",
       "max": 1,
+      "req": [
+        ["storm", 1]
+      ],
+      "trunk": true,
       "desc": "Every shot fires {extra} more bullets, and Bullet storm fires {bullets} bullets every {every}s",
       "values": {
         "extra": 2,
         "bullets": 24,
         "every": 2.5
-      },
-      "req": [
-        [
-          "storm",
-          1
-        ]
-      ],
-      "trunk": true
+      }
     },
     {
       "id": "hp",
       "name": "Field dressing",
       "branch": "surv",
       "tier": 1,
+      "at": [50, 0],
       "icon": "medkit",
       "max": 3,
       "desc": "+{max} max heart and restore {heal}",
@@ -301,136 +225,81 @@
       }
     },
     {
-      "id": "vital",
-      "name": "Adrenaline",
-      "branch": "surv",
-      "tier": 1,
-      "icon": "syringe",
-      "max": 0,
-      "desc": "Restore {heal} heart",
-      "values": {
-        "heal": 1
-      }
-    },
-    {
       "id": "regen",
       "name": "Regeneration",
       "branch": "surv",
       "tier": 2,
+      "at": [22, 1],
       "icon": "regen",
       "max": 3,
+      "req": [
+        ["hp", 1]
+      ],
       "desc": "Regain a heart every {every}s, divided by rank",
       "values": {
         "every": 45
-      },
-      "req": [
-        [
-          "hp",
-          1
-        ]
-      ]
+      }
     },
     {
       "id": "skin",
       "name": "Thick skin",
       "branch": "surv",
       "tier": 2,
+      "at": [78, 1],
       "icon": "shield",
       "max": 3,
+      "req": [
+        ["hp", 1]
+      ],
       "desc": "{chance%} chance per rank to shrug off a hit",
       "values": {
         "chance": 0.15
-      },
-      "req": [
-        [
-          "hp",
-          2
-        ]
-      ]
-    },
-    {
-      "id": "leech",
-      "name": "Lifesteal",
-      "branch": "surv",
-      "tier": 3,
-      "icon": "drop",
-      "max": 2,
-      "desc": "Every {kills} kills restore a heart (half that at rank 2)",
-      "values": {
-        "kills": 80
-      },
-      "req": [
-        [
-          "regen",
-          2
-        ]
-      ]
-    },
-    {
-      "id": "hazmat",
-      "name": "Hazmat",
-      "branch": "surv",
-      "tier": 3,
-      "icon": "hazard",
-      "max": 1,
-      "desc": "Hazards no longer hurt you",
-      "values": {},
-      "req": [
-        [
-          "skin",
-          1
-        ]
-      ]
+      }
     },
     {
       "id": "wind",
       "name": "Second wind",
       "branch": "surv",
-      "tier": 4,
+      "tier": 3,
+      "at": [50, 2],
       "icon": "wind",
       "max": 1,
+      "req": [
+        ["regen", 1],
+        ["skin", 1]
+      ],
+      "any": true,
+      "capstone": true,
       "desc": "Once per run, a killing blow leaves you with {hp} heart and throws zombies back",
       "values": {
         "hp": 1,
         "radius": 240
-      },
-      "req": [
-        [
-          "leech",
-          1
-        ],
-        [
-          "hazmat",
-          1
-        ]
-      ],
-      "capstone": true
+      }
     },
     {
       "id": "phoenix",
       "name": "Phoenix",
       "branch": "surv",
-      "tier": 5,
+      "tier": 4,
+      "at": [50, 3],
       "icon": "phoenix",
       "max": 1,
+      "req": [
+        ["wind", 1]
+      ],
+      "trunk": true,
       "desc": "Second wind recharges {cd}s after it saves you, and you regain a heart every {every}s",
       "values": {
         "cd": 40,
         "every": 15
-      },
-      "req": [
-        [
-          "wind",
-          1
-        ]
-      ],
-      "trunk": true
+      }
     },
     {
       "id": "speed",
       "name": "Boots",
       "branch": "move",
       "tier": 1,
+      "at": [50, 0],
       "icon": "boot",
       "max": 4,
       "desc": "Move {more%} faster",
@@ -443,129 +312,79 @@
       "name": "Sidestep",
       "branch": "move",
       "tier": 2,
+      "at": [22, 1],
       "icon": "dodge",
       "max": 3,
+      "req": [
+        ["speed", 1]
+      ],
       "desc": "{chance%} chance per rank to dodge a hit while moving",
       "values": {
         "chance": 0.1
-      },
-      "req": [
-        [
-          "speed",
-          1
-        ]
-      ]
+      }
     },
     {
       "id": "dash",
       "name": "Dash",
       "branch": "move",
       "tier": 2,
+      "at": [78, 1],
       "icon": "dash",
       "max": 2,
+      "req": [
+        ["speed", 1]
+      ],
       "desc": "Shift to dash through danger; {cd}s cooldown, {cd2}s at rank 2",
       "values": {
         "cd": 4,
         "cd2": 3
-      },
-      "req": [
-        [
-          "speed",
-          2
-        ]
-      ]
+      }
     },
     {
       "id": "hitrun",
       "name": "Hit and run",
       "branch": "move",
       "tier": 3,
+      "at": [50, 2],
       "icon": "bolt",
       "max": 2,
+      "req": [
+        ["dodge", 1],
+        ["dash", 1]
+      ],
+      "any": true,
+      "capstone": true,
       "desc": "Each kill gives +{boost%} speed for {time}s ({time2}s at rank 2)",
       "values": {
         "boost": 0.2,
         "time": 1.5,
         "time2": 2.5
-      },
-      "req": [
-        [
-          "dodge",
-          1
-        ]
-      ]
-    },
-    {
-      "id": "charge",
-      "name": "Shoulder charge",
-      "branch": "move",
-      "tier": 3,
-      "icon": "charge",
-      "max": 1,
-      "desc": "Dashing through zombies deals {damage} damage and knocks them back",
-      "values": {
-        "damage": 3,
-        "push": 50
-      },
-      "req": [
-        [
-          "dash",
-          1
-        ],
-        [
-          "skin",
-          1
-        ]
-      ]
-    },
-    {
-      "id": "ghost",
-      "name": "Decoy",
-      "branch": "move",
-      "tier": 4,
-      "icon": "ghost",
-      "max": 1,
-      "desc": "Each dash leaves a decoy zombies chase for {time}s",
-      "values": {
-        "time": 2
-      },
-      "req": [
-        [
-          "hitrun",
-          1
-        ],
-        [
-          "charge",
-          1
-        ]
-      ],
-      "capstone": true
+      }
     },
     {
       "id": "phantom",
       "name": "Phantom",
       "branch": "move",
-      "tier": 5,
+      "tier": 4,
+      "at": [50, 3],
       "icon": "phantom",
       "max": 1,
+      "req": [
+        ["hitrun", 1]
+      ],
+      "trunk": true,
       "desc": "Dash every {cd}s, and nothing can hurt you for {time}s after a dash",
       "values": {
         "cd": 1.2,
         "time": 0.8
-      },
-      "req": [
-        [
-          "ghost",
-          1
-        ]
-      ],
-      "trunk": true
+      }
     },
     {
       "id": "magnet",
       "name": "Greedy",
       "branch": "scav",
       "tier": 1,
+      "at": [50, 0],
       "icon": "magnet",
       "max": 3,
       "desc": "Pull xp from farther away",
@@ -579,246 +398,508 @@
       "name": "Scholar",
       "branch": "scav",
       "tier": 2,
+      "at": [22, 1],
       "icon": "gem",
       "max": 3,
+      "req": [
+        ["magnet", 1]
+      ],
       "desc": "+{more%} xp from gems",
       "values": {
         "more": 0.15
-      },
-      "req": [
-        [
-          "magnet",
-          1
-        ]
-      ]
+      }
     },
     {
       "id": "lucky",
       "name": "Lucky",
       "branch": "scav",
       "tier": 2,
+      "at": [78, 1],
       "icon": "clover",
       "max": 2,
+      "req": [
+        ["magnet", 1]
+      ],
       "desc": "Medkits drop more often (+{more%} a kill)",
       "values": {
         "more": 0.006
-      },
-      "req": [
-        [
-          "magnet",
-          1
-        ]
-      ]
-    },
-    {
-      "id": "options",
-      "name": "Wide options",
-      "branch": "scav",
-      "tier": 3,
-      "icon": "cards",
-      "max": 1,
-      "desc": "Level-ups offer {choices} perks instead of 3",
-      "values": {
-        "choices": 4
-      },
-      "req": [
-        [
-          "xp",
-          2
-        ]
-      ]
+      }
     },
     {
       "id": "medic",
       "name": "Field medic",
       "branch": "scav",
       "tier": 3,
+      "at": [50, 2],
       "icon": "cross",
       "max": 1,
+      "req": [
+        ["xp", 1],
+        ["lucky", 1]
+      ],
+      "any": true,
+      "capstone": true,
       "desc": "Medkits restore {heal} hearts and give +{boost%} speed for {time}s",
       "values": {
         "heal": 2,
         "boost": 0.3,
         "time": 3
-      },
-      "req": [
-        [
-          "lucky",
-          1
-        ]
-      ]
-    },
-    {
-      "id": "jackpot",
-      "name": "Jackpot",
-      "branch": "scav",
-      "tier": 4,
-      "icon": "coin",
-      "max": 1,
-      "desc": "{chance%} of kills drop a gold gem worth {value} xp",
-      "values": {
-        "chance": 0.05,
-        "value": 10
-      },
-      "req": [
-        [
-          "options",
-          1
-        ],
-        [
-          "medic",
-          1
-        ]
-      ],
-      "capstone": true
+      }
     },
     {
       "id": "midas",
       "name": "Midas touch",
       "branch": "scav",
-      "tier": 5,
+      "tier": 4,
+      "at": [50, 3],
       "icon": "crown",
       "max": 1,
+      "req": [
+        ["medic", 1]
+      ],
+      "trunk": true,
       "desc": "+{more%} xp from gems, and kills pay {cash}× cash",
       "values": {
         "more": 1,
         "cash": 2
-      },
-      "req": [
-        [
-          "jackpot",
-          1
-        ]
-      ],
-      "trunk": true
+      }
     },
     {
       "id": "orbit",
       "name": "Buzzsaw",
       "branch": "tech",
       "tier": 1,
+      "at": [50, 0],
       "icon": "saw",
       "max": 3,
+      "level": 5,
       "desc": "A blade circles you; +1 blade per rank",
       "values": {
         "damage": 2.5,
         "spin": 3.2,
         "radius": 62
-      },
-      "level": 5
+      }
     },
     {
       "id": "frost",
       "name": "Frost rounds",
       "branch": "tech",
-      "tier": 1,
+      "tier": 2,
+      "at": [22, 1],
       "icon": "snow",
       "max": 2,
+      "level": 5,
+      "req": [
+        ["orbit", 1]
+      ],
       "desc": "Hits slow zombies by {slow%}; {slow2%} at rank 2",
       "values": {
         "slow": 0.3,
         "slow2": 0.5,
         "time": 1.5
-      },
-      "req": [
-        [
-          "damage",
-          1
-        ]
-      ],
-      "level": 5
+      }
     },
     {
       "id": "sentry",
       "name": "Sentry",
       "branch": "tech",
       "tier": 2,
+      "at": [78, 1],
       "icon": "turret",
       "max": 2,
+      "level": 8,
+      "req": [
+        ["orbit", 1]
+      ],
       "desc": "Every {every}s, drop a turret that shoots for {life}s ({life2}s at rank 2)",
       "values": {
         "every": 20,
         "life": 8,
         "life2": 12,
         "fire": 0.5
-      },
-      "req": [
-        [
-          "orbit",
-          1
-        ]
-      ],
-      "level": 8
-    },
-    {
-      "id": "shatter",
-      "name": "Shatter",
-      "branch": "tech",
-      "tier": 2,
-      "icon": "shard",
-      "max": 1,
-      "desc": "Crits on slowed zombies burst into {shards} ice shards",
-      "values": {
-        "shards": 6
-      },
-      "req": [
-        [
-          "frost",
-          2
-        ],
-        [
-          "crit",
-          1
-        ]
-      ]
+      }
     },
     {
       "id": "nova",
       "name": "Cryo nova",
       "branch": "tech",
       "tier": 3,
+      "at": [50, 2],
       "icon": "nova",
       "max": 1,
+      "req": [
+        ["frost", 1],
+        ["sentry", 1]
+      ],
+      "any": true,
+      "capstone": true,
       "desc": "Every {every}s, a frost pulse slows every zombie near you by {slow%}",
       "values": {
         "every": 12,
         "radius": 600,
         "slow": 0.5,
         "time": 2
-      },
-      "req": [
-        [
-          "sentry",
-          1
-        ],
-        [
-          "shatter",
-          1
-        ]
-      ],
-      "capstone": true
+      }
     },
     {
       "id": "zero",
       "name": "Absolute zero",
       "branch": "tech",
-      "tier": 5,
+      "tier": 4,
+      "at": [50, 3],
       "icon": "zero",
       "max": 1,
+      "req": [
+        ["nova", 1]
+      ],
+      "trunk": true,
       "desc": "Cryo nova pulses every {every}s, freezes zombies for {time}s and deals {damage} × your damage",
       "values": {
         "every": 5,
         "time": 2.5,
         "slow": 0.9,
         "damage": 6
-      },
-      "req": [
-        [
-          "nova",
-          1
-        ]
-      ],
-      "trunk": true
+      }
+    },
+    {
+      "id": "exec",
+      "name": "Executioner",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "skull",
+      "max": 1,
+      "desc": "Hits kill zombies under {below%} health; executed zombies drop double xp",
+      "values": {
+        "below": 0.15
+      }
+    },
+    {
+      "id": "range",
+      "name": "Long barrel",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "scope",
+      "max": 3,
+      "desc": "+{more%} range, and bullets fly that far",
+      "values": {
+        "more": 0.25
+      }
+    },
+    {
+      "id": "stop",
+      "name": "Stopping power",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "push",
+      "max": 2,
+      "desc": "Hits knock zombies back",
+      "values": {
+        "push": 14
+      }
+    },
+    {
+      "id": "rico",
+      "name": "Ricochet",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "bounce",
+      "max": 2,
+      "desc": "Bullets bounce to {per} more zombie",
+      "values": {
+        "per": 1,
+        "reach": 260
+      }
+    },
+    {
+      "id": "vital",
+      "name": "Adrenaline",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "syringe",
+      "max": 0,
+      "desc": "Restore {heal} heart",
+      "values": {
+        "heal": 1
+      }
+    },
+    {
+      "id": "leech",
+      "name": "Lifesteal",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "drop",
+      "max": 2,
+      "desc": "Every {kills} kills restore a heart (half that at rank 2)",
+      "values": {
+        "kills": 80
+      }
+    },
+    {
+      "id": "hazmat",
+      "name": "Hazmat",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "hazard",
+      "max": 1,
+      "desc": "Hazards no longer hurt you",
+      "values": {}
+    },
+    {
+      "id": "charge",
+      "name": "Shoulder charge",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "charge",
+      "max": 1,
+      "desc": "Dashing through zombies deals {damage} damage and knocks them back",
+      "values": {
+        "damage": 3,
+        "push": 50
+      }
+    },
+    {
+      "id": "ghost",
+      "name": "Decoy",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "ghost",
+      "max": 1,
+      "desc": "Each dash leaves a decoy zombies chase for {time}s",
+      "values": {
+        "time": 2
+      }
+    },
+    {
+      "id": "options",
+      "name": "Wide options",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "cards",
+      "max": 1,
+      "desc": "Level-ups offer {choices} perks instead of 3",
+      "values": {
+        "choices": 4
+      }
+    },
+    {
+      "id": "jackpot",
+      "name": "Jackpot",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "coin",
+      "max": 1,
+      "desc": "{chance%} of kills drop a gold gem worth {value} xp",
+      "values": {
+        "chance": 0.05,
+        "value": 10
+      }
+    },
+    {
+      "id": "shatter",
+      "name": "Shatter",
+      "branch": "vault",
+      "tier": 1,
+      "icon": "shard",
+      "max": 1,
+      "desc": "Crits on slowed zombies burst into {shards} ice shards",
+      "values": {
+        "shards": 6
+      }
+    }
+  ],
+  "boons": [
+    {
+      "id": "berserk",
+      "name": "Berserker",
+      "icon": "burst",
+      "desc": "Rage of the fallen giant.",
+      "effects": [
+        {
+          "kind": "stat",
+          "stat": "damage",
+          "add": 0.5
+        },
+        {
+          "kind": "stat",
+          "stat": "rate",
+          "add": 0.15
+        }
+      ]
+    },
+    {
+      "id": "thunder",
+      "name": "Thunderlord",
+      "icon": "bolt",
+      "desc": "The sky fights for you.",
+      "effects": [
+        {
+          "kind": "lightning",
+          "every": 0.5,
+          "damage": 0.2,
+          "arcs": 2,
+          "arcDamage": 0.15,
+          "arcRange": 140
+        }
+      ]
+    },
+    {
+      "id": "juggernaut",
+      "name": "Juggernaut",
+      "icon": "shield",
+      "desc": "Built like the thing you just killed.",
+      "effects": [
+        {
+          "kind": "stat",
+          "stat": "hearts",
+          "add": 2
+        },
+        {
+          "kind": "stat",
+          "stat": "damage",
+          "add": 0.25
+        }
+      ]
+    },
+    {
+      "id": "bullethell",
+      "name": "Bullet hell",
+      "icon": "fan",
+      "desc": "More lead, faster.",
+      "effects": [
+        {
+          "kind": "stat",
+          "stat": "pellets",
+          "add": 2
+        },
+        {
+          "kind": "stat",
+          "stat": "rate",
+          "add": 0.2
+        }
+      ]
+    },
+    {
+      "id": "reaper",
+      "name": "The Reaper",
+      "icon": "skull",
+      "desc": "Finish what you start.",
+      "effects": [
+        {
+          "kind": "perk",
+          "perk": "exec",
+          "ranks": 1
+        },
+        {
+          "kind": "stat",
+          "stat": "crit",
+          "add": 0.2
+        }
+      ]
+    },
+    {
+      "id": "ricochet",
+      "name": "Pinball",
+      "icon": "bounce",
+      "desc": "Every wall is a second chance.",
+      "effects": [
+        {
+          "kind": "perk",
+          "perk": "rico",
+          "ranks": 2
+        },
+        {
+          "kind": "stat",
+          "stat": "range",
+          "add": 0.2
+        }
+      ]
+    },
+    {
+      "id": "goldrush",
+      "name": "Gold rush",
+      "icon": "coin",
+      "desc": "Its hoard is yours.",
+      "effects": [
+        {
+          "kind": "perk",
+          "perk": "jackpot",
+          "ranks": 1
+        },
+        {
+          "kind": "stat",
+          "stat": "magnet",
+          "add": 0.5
+        },
+        {
+          "kind": "stat",
+          "stat": "xp",
+          "add": 0.25
+        }
+      ]
+    },
+    {
+      "id": "permafrost",
+      "name": "Permafrost",
+      "icon": "snow",
+      "desc": "Cold enough to crack bone.",
+      "effects": [
+        {
+          "kind": "perk",
+          "perk": "frost",
+          "ranks": 1
+        },
+        {
+          "kind": "perk",
+          "perk": "shatter",
+          "ranks": 1
+        },
+        {
+          "kind": "stat",
+          "stat": "pierce",
+          "add": 1
+        }
+      ]
+    },
+    {
+      "id": "phantom",
+      "name": "Shadow step",
+      "icon": "ghost",
+      "desc": "Leave them chasing ghosts.",
+      "effects": [
+        {
+          "kind": "perk",
+          "perk": "dash",
+          "ranks": 1
+        },
+        {
+          "kind": "perk",
+          "perk": "ghost",
+          "ranks": 1
+        },
+        {
+          "kind": "stat",
+          "stat": "speed",
+          "add": 0.2
+        }
+      ]
+    },
+    {
+      "id": "leech",
+      "name": "Bloodthirst",
+      "icon": "drop",
+      "desc": "Feed on the horde.",
+      "effects": [
+        {
+          "kind": "perk",
+          "perk": "leech",
+          "ranks": 2
+        },
+        {
+          "kind": "stat",
+          "stat": "hearts",
+          "add": 1
+        }
+      ]
     }
   ]
 }

@@ -14,6 +14,7 @@ import { TILESETS } from './catalog';
 import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, levelTitle, renameLevel, reorderLevels, type LevelInfo } from './levels';
 import { icon, perkIcons } from './icons';
 import { levelUpScreen } from './levelUp';
+import { boonScreen } from './bossBonus';
 import { drawWorld, type DrawOpts } from './render';
 import { onAppEvents } from './native';
 import { detectServer, DEV_TOOLS, platform } from './platform';
@@ -100,6 +101,7 @@ dev.innerHTML = `
     <button type="button" data-act="skip">Skip stage</button>
     <button type="button" data-act="level">Level up</button>
     <button type="button" data-act="relic">Give relic</button>
+    <button type="button" data-act="boon">Boss bonus</button>
     <button type="button" data-act="kill">Kill all</button>
     <button type="button" data-act="heal">Full heal</button>
   </div>`;
@@ -318,6 +320,7 @@ dev.addEventListener('click', (ev) => {
   if (act === 'skip') game.skipStage();
   else if (act === 'level') game.levelUpNow();
   else if (act === 'relic') game.giveRelic();
+  else if (act === 'boon') game.giveBoon();
   else if (act === 'kill') game.killAll();
   else if (act === 'heal') game.hp = game.maxHp;
   btn.blur();
@@ -495,7 +498,7 @@ function syncUi(game: Game): void {
   if (!game.paused) shownPause = false;
   touch.sync(
     game.canPause && !game.paused && !hud.hidden,
-    game.rank('dash') > 0,
+    game.canDash,
   );
   const hearts = hud.querySelector('#hp') as HTMLElement;
   const xp = hud.querySelector('#xp > span') as HTMLElement;
@@ -544,8 +547,8 @@ function syncUi(game: Game): void {
   hud.classList.toggle('low', game.hp <= 1);
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   hint.textContent = coarse
-    ? `Drag the thumbstick to move${game.rank('dash') ? ' · tap Dash to dash' : ''} · guns fire on their own`
-    : `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own${DEV_TOOLS && platform.server ? ' · Space opens the editor' : ''}${DEV_TOOLS ? ' · \` dev options' : ''}`;
+    ? `Drag the thumbstick to move${game.canDash ? ' · tap Dash to dash' : ''} · guns fire on their own`
+    : `WASD to move${game.canDash ? ' · Shift to dash' : ''} · guns fire on their own${DEV_TOOLS && platform.server ? ' · Space opens the editor' : ''}${DEV_TOOLS ? ' · \` dev options' : ''}`;
 
   if (game.picking) {
     modal.hidden = true;
@@ -568,7 +571,18 @@ function syncUi(game: Game): void {
       shownOffer = -1;
     });
     modal.replaceChildren(wrap);
-  } else if (!game.offer && !game.over && !game.cleared) {
+  } else if (game.boonOffer && game.offerId !== shownOffer) {
+    shownOffer = game.offerId;
+    shownOver = false;
+    modal.hidden = false;
+    modal.replaceChildren(
+      boonScreen(game, (boon) => {
+        game.chooseBoon(boon);
+        modal.hidden = true;
+        shownOffer = -1;
+      }),
+    );
+  } else if (!game.offer && !game.boonOffer && !game.over && !game.cleared) {
     if (game.paused) {
       if (!shownPause) {
         shownPause = true;

@@ -1,7 +1,7 @@
 // The perk tree. Each level-up offers perks the player can take now; taking
 // ranks of a perk unlocks the ones that list it in `req`.
 
-import { defs, onDefs, type PerkDef } from './defs';
+import { defs, onDefs, type BoonDef, type PerkDef } from './defs';
 
 export type BranchId = string;
 
@@ -9,6 +9,7 @@ export interface Branch {
   id: BranchId;
   name: string;
   color: string;
+  hidden?: boolean;
 }
 
 /** A perk as the game uses it: the definition, with no cap as Infinity. */
@@ -21,6 +22,8 @@ export interface Perk extends PerkDef {
 export const BRANCHES: Record<BranchId, Branch> = {};
 export const PERKS: Perk[] = [];
 export const PERK: Record<string, Perk> = {};
+/** Boss bonuses. */
+export const BOONS: BoonDef[] = [];
 
 function syncPerks(): void {
   for (const key of Object.keys(BRANCHES)) delete BRANCHES[key];
@@ -28,6 +31,7 @@ function syncPerks(): void {
   PERKS.splice(0, PERKS.length, ...defs.perks.perks.map((p) => ({ ...p, values: { ...p.values }, max: p.max > 0 ? p.max : Infinity })));
   for (const key of Object.keys(PERK)) delete PERK[key];
   for (const p of PERKS) PERK[p.id] = p;
+  BOONS.splice(0, BOONS.length, ...(defs.perks.boons ?? []));
 }
 syncPerks();
 onDefs((name) => {
@@ -41,7 +45,15 @@ export function pv(id: string, key: string): number {
 
 /** Trunk perks a relic can grant now: those whose requirements (the branch capstone) are met. */
 export function trunkOffer(ranks: Ranks, level: number): Perk[] {
-  return PERKS.filter((p) => p.trunk && canTake(p, ranks, level));
+  return PERKS.filter((p) => p.trunk && !BRANCHES[p.branch]?.hidden && canTake(p, ranks, level));
+}
+
+/** Three boss bonuses at random. */
+export function rollBoons(count = 3): BoonDef[] {
+  const bag = [...BOONS];
+  const out: BoonDef[] = [];
+  while (out.length < count && bag.length) out.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]!);
+  return out;
 }
 
 /** Choices a level-up offers. */
@@ -53,11 +65,15 @@ export type Ranks = Record<string, number>;
 
 const rankOf = (ranks: Ranks, id: string): number => ranks[id] ?? 0;
 
-/** Requirements still missing, as short labels such as "Piercing 2" or "level 5". */
+/** Requirements still missing, as short labels such as "Piercing 2", "A or B" or "level 5". */
 export function missing(perk: Perk, ranks: Ranks, level: number): string[] {
   const out: string[] = [];
-  for (const [id, need] of perk.req ?? []) {
-    if (rankOf(ranks, id) < need) out.push(`${PERK[id]?.name ?? id}${need > 1 ? ` ${need}` : ''}`);
+  const label = ([id, need]: [string, number]) => `${PERK[id]?.name ?? id}${need > 1 ? ` ${need}` : ''}`;
+  const req = perk.req ?? [];
+  if (perk.any && req.length) {
+    if (!req.some(([id, need]) => rankOf(ranks, id) >= need)) out.push(req.map(label).join(' or '));
+  } else {
+    for (const r of req) if (rankOf(ranks, r[0]) < r[1]) out.push(label(r));
   }
   if (perk.level && level < perk.level) out.push(`level ${perk.level}`);
   return out;
@@ -86,7 +102,7 @@ export function leadsTo(perk: Perk, ranks: Ranks, level: number): Lead[] {
 }
 
 export function rollOffer(ranks: Ranks, level: number, count: number): Perk[] {
-  const bag = PERKS.filter((p) => p.id !== 'vital' && !p.trunk && canTake(p, ranks, level));
+  const bag = PERKS.filter((p) => p.id !== 'vital' && !p.trunk && !BRANCHES[p.branch]?.hidden && canTake(p, ranks, level));
   const out: Perk[] = [];
   while (out.length < count && bag.length) {
     const [p] = bag.splice(Math.floor(Math.random() * bag.length), 1);
