@@ -188,10 +188,8 @@ const view = (): View => {
   return { w: rect.width, h: rect.height };
 };
 
-function resize(): void {
+function resize({ w, h }: View): void {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = view().w;
-  const h = view().h;
   const bw = Math.floor(w * dpr);
   const bh = Math.floor(h * dpr);
   if (canvas.width !== bw || canvas.height !== bh) {
@@ -242,7 +240,7 @@ window.addEventListener('mousemove', (ev) => {
   input.x = ev.clientX;
   input.y = ev.clientY;
 });
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => resize(view()));
 
 devBtn.addEventListener('click', () => {
   dev.hidden = !dev.hidden;
@@ -556,7 +554,7 @@ function syncUi(game: Game): void {
 }
 
 async function boot(): Promise<void> {
-  resize();
+  resize(view());
   await detectServer();
   await Promise.all([loadCatalog(), loadDefs()]);
   loading.remove();
@@ -862,8 +860,9 @@ async function boot(): Promise<void> {
   const frame = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    resize();
+    // One layout read a frame: the HUD writes below would make every later read lay out again.
     const current = view();
+    resize(current);
     if (!game) {
       g.fillStyle = '#141513';
       g.fillRect(0, 0, current.w, current.h);

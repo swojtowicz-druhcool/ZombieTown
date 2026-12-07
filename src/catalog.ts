@@ -120,26 +120,45 @@ export const catalog: Catalog = {
 };
 
 const images = new Map<string, HTMLImageElement>();
+/** Images decoded and ready to draw; until then `image` reports them as not loaded. */
+const decoded = new Set<HTMLImageElement>();
+const pending = new Map<string, Promise<void>>();
 
+/**
+ * An image ready to draw, or null while it loads. It counts as loaded only once decoded:
+ * a sprite sheet decodes to megabytes, and drawing it first would decode it there and then,
+ * stalling that frame. `decode()` does the work off the main thread instead.
+ */
 export function image(src: string): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null;
   let img = images.get(src);
   if (!img) {
-    img = new Image();
-    img.src = src;
-    images.set(src, img);
+    const el = new Image();
+    img = el;
+    el.src = src;
+    images.set(src, el);
+    const done = () => {
+      if (el.naturalWidth > 0) decoded.add(el);
+    };
+    pending.set(
+      src,
+      el.decode().then(done, () =>
+        // decode() can refuse an image that loads fine (or not exist); then wait for load.
+        el.complete
+          ? done()
+          : new Promise<void>((resolve) => {
+              el.addEventListener('load', () => resolve(done()), { once: true });
+              el.addEventListener('error', () => resolve(), { once: true });
+            }),
+      ),
+    );
   }
-  return img.complete && img.naturalWidth > 0 ? img : null;
+  return decoded.has(img) ? img : null;
 }
 
 export function loadImage(src: string): Promise<void> {
-  const ready = image(src);
-  if (ready || typeof Image === 'undefined') return Promise.resolve();
-  const img = images.get(src)!;
-  return new Promise((resolve) => {
-    img.addEventListener('load', () => resolve(), { once: true });
-    img.addEventListener('error', () => resolve(), { once: true });
-  });
+  if (image(src) || typeof Image === 'undefined') return Promise.resolve();
+  return pending.get(src) ?? Promise.resolve();
 }
 
 async function getJson(url: string): Promise<Record<string, unknown>> {
