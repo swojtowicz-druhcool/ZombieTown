@@ -108,6 +108,12 @@ export function renderTree(host: HTMLElement, branchId: string, opts: TreeOpts =
     gem.className = 'gem';
     gem.innerHTML = perkIcons[p.icon] ?? icon.bolt;
     node.append(gem, pips(opts.ranks?.[p.id] ?? 0, p.max > 0 ? p.max : Infinity));
+    if (p.trunk) {
+      const tag = document.createElement('small');
+      tag.className = 'drop-tag';
+      tag.textContent = 'Elite drop';
+      node.append(tag);
+    }
     node.addEventListener('click', () => opts.onPick?.(p));
     host.append(node);
   }

@@ -81,5 +81,9 @@ export const perkIcons: Record<string, string> = {
   phantom: svg('<path d="M7 21V11a5 5 0 0 1 10 0v10l-2-1.5-1.5 1.5-1.5-1.5-1.5 1.5L9 19.5z"/><path d="M2 10h3M2 14h3M19 10h3M19 14h3"/>'),
   crown: svg('<path d="M3 18 2 7l5 4 5-7 5 7 5-4-1 11z"/><path d="M4 21h16"/>'),
   zero: svg('<circle cx="12" cy="12" r="10"/><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7"/>'),
+  star: svg('<path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z"/>', true),
+  module: svg('<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>'),
+  survivor: svg('<circle cx="12" cy="7" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>'),
+  tree: svg('<path d="M12 3v6M12 9l-6 5M12 9l6 5M6 14v4M18 14v4"/><circle cx="12" cy="3.5" r="1.5"/><circle cx="6" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/>'),
   relic: svg('<path d="M12 2 4 8l8 14 8-14z"/><path d="M4 8h16M9 8l3 14 3-14M8 2.8 9 8M16 2.8 15 8"/>'),
 };

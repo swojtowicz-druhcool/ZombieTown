@@ -6,6 +6,7 @@ import type { Game } from './game';
 import { icon, perkIcons } from './icons';
 import { BRANCHES, canTake, missing, PERK, type Perk } from './perks';
 import { pathTo, pips, renderTree, type NodeState } from './perkTree';
+import { richText } from './progressMap';
 
 export function levelUpScreen(game: Game, onTake: (perk: Perk) => void): HTMLElement {
   const offer = game.offer ?? [];
@@ -16,7 +17,7 @@ export function levelUpScreen(game: Game, onTake: (perk: Perk) => void): HTMLEle
   const relic = game.offerKind === 'relic';
   wrap.className = `card-wrap levelup lu${relic ? ' relic' : ''}`;
   const title = document.createElement('h2');
-  title.innerHTML = relic ? '<small>A relic, from the big one</small>Trunk perk!' : `<small>Level ${game.level}</small>Level up!`;
+  title.innerHTML = relic ? 'Elite drop!<small>A relic from the big one: pick a trunk perk</small>' : `Select an upgrade<small>Level ${game.level} reached</small>`;
   const panel = document.createElement('div');
   panel.className = 'lu-panel';
   const detail = document.createElement('div');
@@ -32,7 +33,7 @@ export function levelUpScreen(game: Game, onTake: (perk: Perk) => void): HTMLEle
   choices.className = 'lu-choices';
   const ok = document.createElement('button');
   ok.type = 'button';
-  ok.className = 'btn primary lu-ok';
+  ok.className = 'lu-ok';
   wrap.append(title, panel, choices, ok);
 
   const state = (p: Perk): NodeState => {
@@ -61,7 +62,7 @@ export function levelUpScreen(game: Game, onTake: (perk: Perk) => void): HTMLEle
     }`;
     const desc = document.createElement('p');
     desc.className = 'lu-desc';
-    desc.textContent = perkText(focus);
+    desc.innerHTML = richText(perkText(focus));
     detail.append(head, meta, desc);
     const st = state(focus);
     const note = document.createElement('p');
@@ -126,9 +127,11 @@ export function levelUpScreen(game: Game, onTake: (perk: Perk) => void): HTMLEle
       const gem = document.createElement('span');
       gem.className = 'gem';
       gem.innerHTML = perkIcons[p.icon] ?? icon.bolt;
+      btn.setAttribute('aria-label', p.name);
+      btn.title = p.name;
       const name = document.createElement('b');
       name.textContent = p.name;
-      btn.append(gem, pips(game.rank(p.id), p.max), name);
+      btn.append(gem, pips(game.rank(p.id) + (p === selected ? 1 : 0), p.max), name);
       btn.addEventListener('click', () => {
         if (selected === p && focus === p) {
           onTake(p);
@@ -140,7 +143,8 @@ export function levelUpScreen(game: Game, onTake: (perk: Perk) => void): HTMLEle
       });
       choices.append(btn);
     });
-    ok.innerHTML = `${icon.play}<span>Take ${selected.name}</span>`;
+    ok.textContent = 'OK';
+    ok.title = `Take ${selected.name}`;
   };
 
   ok.addEventListener('click', () => {

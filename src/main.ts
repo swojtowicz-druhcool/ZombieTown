@@ -1,5 +1,8 @@
 import { armory, gunDef } from './armory';
 import { mountArmory } from './armoryPanel';
+import { openProgressMap, type MapTab } from './progressMap';
+import { hasFeat, survivor } from './survivor';
+import { mountSurvivor } from './survivorPanel';
 import { loadCatalog } from './catalog';
 import { loadDefs } from './defs';
 import { mountGameEditor } from './gameEditor';
@@ -50,6 +53,7 @@ hud.innerHTML = `
   <div class="hud-bottom">
     <div class="ammo" id="ammo"><span class="ammo-ico">${icon.mag}</span><b></b><i><span></span></i></div>
     <div class="chips">
+      <span class="chip aegis" id="aegis" hidden title="Aegis: absorbs one hit, then recharges">${perkIcons.shield}</span>
       <span class="chip relic" id="relic" hidden title="A relic: take a branch's capstone to unlock its trunk perk">${perkIcons.relic}<b>0</b></span>
       <span class="chip">${icon.clock}<b id="clock">00:00</b></span>
       <span class="chip kills">${icon.skull}<b id="kills">0</b></span>
@@ -140,8 +144,12 @@ picker.innerHTML = `
     <header class="hero">
       <div class="logo">Zombie<span>Town</span></div>
       <p class="tagline">Pick your ground. Hold the line.</p>
-      <button type="button" class="btn ghost ge-open">${icon.edit}<span>Game editor</span></button>
+      <div class="hero-btns">
+        <button type="button" class="btn ghost map-open">${perkIcons.tree}<span>Upgrade map</span></button>
+        <button type="button" class="btn ghost ge-open">${icon.edit}<span>Game editor</span></button>
+      </div>
     </header>
+    <section class="panel" id="survivor"></section>
     <section class="panel" id="armory"></section>
     <section class="panel">
       <h3>Levels</h3>
@@ -164,7 +172,13 @@ hud.hidden = true;
 (hud.querySelector('.hud-top') as HTMLElement).append(stats);
 phone.append(hud, stageBanner, bossBar, banner, modal, dev, picker, loading);
 const touch = mountTouchControls(phone, canvas);
-const armoryPanel = mountArmory(picker.querySelector('#armory') as HTMLElement);
+const showMap = (tab: MapTab) => openProgressMap(phone, tab, undefined, () => {
+  armoryPanel.render();
+  survivorPanel.render();
+});
+const armoryPanel = mountArmory(picker.querySelector('#armory') as HTMLElement, { onMap: () => showMap('weapons') });
+const survivorPanel = mountSurvivor(picker.querySelector('#survivor') as HTMLElement, { onMap: () => showMap('survivor') });
+picker.querySelector('.map-open')?.addEventListener('click', () => showMap('survivor'));
 const gameEditor = mountGameEditor(document.body, () => armoryPanel.render());
 picker.querySelector('.ge-open')?.addEventListener('click', () => gameEditor.open());
 
@@ -390,9 +404,14 @@ function pauseCard(game: Game): HTMLElement {
   resume.className = 'btn primary';
   resume.innerHTML = `${icon.play}<span>Resume</span>`;
   resume.addEventListener('click', () => togglePause(false));
+  const trees = document.createElement('button');
+  trees.type = 'button';
+  trees.className = 'btn ghost';
+  trees.innerHTML = `${perkIcons.tree}<span>Perk trees</span>`;
+  trees.addEventListener('click', () => openProgressMap(phone, 'perks', game));
   const actions = document.createElement('div');
   actions.className = 'actions';
-  actions.append(levels, resume);
+  actions.append(levels, trees, resume);
   wrap.append(title, tally(game), actions);
   return wrap;
 }
@@ -443,6 +462,9 @@ function syncUi(game: Game): void {
   const relicChip = hud.querySelector('#relic') as HTMLElement;
   relicChip.hidden = !game.relicWaiting;
   if (!relicChip.hidden) (relicChip.querySelector('b') as HTMLElement).textContent = game.relics > 1 ? `Relic ×${game.relics}` : 'Relic';
+  const aegis = hud.querySelector('#aegis') as HTMLElement;
+  aegis.hidden = !hasFeat('aegis');
+  aegis.classList.toggle('down', !game.aegisUp);
   const cash = hud.querySelector('#cash') as HTMLElement;
   if (cash.textContent !== String(armory.cash)) cash.textContent = String(armory.cash);
   hud.classList.toggle('low', game.hp <= 1);
@@ -496,11 +518,11 @@ function syncUi(game: Game): void {
     const line = tally(game);
     const earned = document.createElement('p');
     earned.className = 'earned';
-    earned.innerHTML = `${perkIcons.coin}<b>+${game.cashEarned}</b> cash${game.cleared ? ' (clear bonus included)' : ''} · ${armory.cash} in the bank · spend it in the Armory`;
+    earned.innerHTML = `<span>${perkIcons.coin}<b>+${game.cashEarned}</b> cash</span>${game.modulesEarned ? `<span class="mods">${perkIcons.module}<b>+${game.modulesEarned}</b> module${game.modulesEarned > 1 ? 's' : ''}</span>` : ''}<span class="xpb">${perkIcons.gem}<b>+${game.xpBank}</b> survivor xp</span><small>${armory.cash} cash · ${survivor.xp} xp banked · spend them on the levels screen</small>`;
     const levels = document.createElement('button');
     levels.type = 'button';
     levels.className = 'btn ghost';
-    levels.innerHTML = `${icon.map}<span>Armory</span>`;
+    levels.innerHTML = `${icon.map}<span>Upgrades</span>`;
     levels.addEventListener('click', () => levelsBtn.click());
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -563,6 +585,7 @@ async function boot(): Promise<void> {
     modal.hidden = true;
     picker.hidden = false;
     armoryPanel.render();
+    survivorPanel.render();
     levelError.textContent = '';
     let levels: LevelInfo[] = [];
     try {

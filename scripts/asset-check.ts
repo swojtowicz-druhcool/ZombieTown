@@ -2,7 +2,8 @@
 //   npm test
 import fs from 'node:fs';
 import path from 'node:path';
-import { buyGun, buyUpgrade, equipGun, guns, gunStats, maxUpgrade, upgradeCost, type Armory } from '../src/armory.ts';
+import { buyGun, buyLevels, buyStar, equipGun, gearOf, guns, gunStats, levelCap, levelCost, MAX_STARS, maxLevel, starCost, type Armory } from '../src/armory.ts';
+import { attackMul, buyLevel, FEATS, hasFeat, MAX_LEVEL, xpCost, type Survivor } from '../src/survivor.ts';
 import { checkDefs, DEF_NAMES, defs, perkText } from '../src/defs.ts';
 import { catalog, isMixedGround, MIXED_GROUND, pieceId, PLAYER, setManifests, setTileset, TILESETS, ZOMBIE_PACK } from '../src/catalog.ts';
 import { DENSITIES, generateMap, MAP_KINDS } from '../src/generate.ts';
@@ -287,23 +288,35 @@ for (const [tileset, table] of Object.entries(MIXED_GROUND)) {
   }
   for (const perk of defs.perks.perks) check(!/\{\w+%?\}/.test(perkText(perk)), `perk ${perk.id}: desc names a value it doesn't have`);
   const GUNS = guns();
-  const MAX_UPGRADE = maxUpgrade();
   check(GUNS.filter((g) => g.price === 0).length >= 1, 'armory: no free gun');
+  check(levelCap(1) < levelCap(2) && levelCap(2) < levelCap(3) && levelCap(3) === maxLevel(), 'armory: level caps must rise with stars');
   for (const gun of GUNS) {
     const s0 = gunStats(gun.id);
-    const s5 = gunStats(gun.id, { damage: MAX_UPGRADE, rate: MAX_UPGRADE, special: MAX_UPGRADE });
+    const top = gunStats(gun.id, { level: maxLevel(), stars: MAX_STARS });
     check(s0.damage > 0 && s0.interval > 0 && s0.pellets >= 1 && s0.range > 0, `armory ${gun.id}: odd base stats`);
-    check(s5.damage > s0.damage && s5.interval < s0.interval, `armory ${gun.id}: upgrades do nothing`);
-    for (let l = 1; l < MAX_UPGRADE; l++) check(upgradeCost(gun, l) > upgradeCost(gun, l - 1), `armory ${gun.id}: costs don't rise`);
-    check(!Number.isFinite(upgradeCost(gun, MAX_UPGRADE)), `armory ${gun.id}: a level past the max has a price`);
+    check(top.damage > s0.damage && top.interval < s0.interval && top[gun.special.stat] > s0[gun.special.stat], `armory ${gun.id}: upgrades do nothing`);
+    for (let l = 2; l < maxLevel(); l++) check(levelCost(gun, l) > levelCost(gun, l - 1), `armory ${gun.id}: costs don't rise`);
   }
-  const a: Armory = { cash: 100, owned: ['ar'], equipped: 'ar', levels: {} };
+  const a: Armory = { cash: 100, modules: 0, owned: ['ar'], equipped: 'ar', gear: {} };
   check(!buyGun(a, 'sniper') && a.cash === 100, 'armory: bought a gun without the cash');
   check(!equipGun(a, 'sniper') && a.equipped === 'ar', 'armory: equipped a gun not owned');
-  check(buyUpgrade(a, 'ar', 'damage') && a.cash === 100 - upgradeCost(GUNS[0]!, 0) && a.levels.ar?.damage === 1, 'armory: upgrade not bought');
-  a.cash = 10_000;
+  check(buyLevels(a, 'ar') === 1 && a.cash === 100 - levelCost(GUNS[0]!, 1) && gearOf(a, 'ar').level === 2, 'armory: level not bought');
+  a.cash = 1e9;
+  check(buyLevels(a, 'ar', 1000) === levelCap(1) - 2 && gearOf(a, 'ar').level === levelCap(1), 'armory: levels go past the 1-star cap');
+  check(!buyStar(a, 'ar'), 'armory: a star bought without modules');
+  a.modules = starCost(1);
+  check(buyStar(a, 'ar') && gearOf(a, 'ar').stars === 2 && a.modules === 0, 'armory: star not bought');
+  check(buyLevels(a, 'ar') === 1, 'armory: a star did not open more levels');
+  a.modules = 999;
+  check(!buyStar(a, 'ar'), 'armory: a star bought below the cap');
   check(buyGun(a, 'shotgun') && a.equipped === 'shotgun' && !buyGun(a, 'shotgun'), 'armory: buying a gun equips it once');
-  check(!buyUpgrade(a, 'sniper', 'rate'), 'armory: upgraded a gun not owned');
+  check(buyLevels(a, 'sniper') === 0, 'armory: upgraded a gun not owned');
+  // Survivor levels.
+  const sv: Survivor = { level: 1, xp: xpCost(1) + xpCost(2) - 1, lifetime: 0 };
+  check(buyLevel(sv, 5) === 1 && sv.level === 2, 'survivor: levels bought past the xp');
+  check(attackMul(10) > attackMul(1), 'survivor: levels add no attack');
+  check(FEATS.every((f, i) => f.level === (i + 1) * 10 && f.level <= MAX_LEVEL), 'survivor: a feat every ten levels');
+  check(!hasFeat('frostbite', { level: 9, xp: 0, lifetime: 0 }) && hasFeat('frostbite', { level: 10, xp: 0, lifetime: 0 }), 'survivor: feats unlock at their level');
 }
 
 // Resizing keeps the map square and drops what no longer fits.

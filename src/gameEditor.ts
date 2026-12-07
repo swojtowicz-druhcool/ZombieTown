@@ -1,7 +1,7 @@
 // The game editor: guns, zombies and perks as forms over data/*.json. Edits stay in a draft
 // until saved; saving checks the draft, applies it to the running game and writes the file
 // through the server.
-import { armory, gunStats } from './armory';
+import { armory, gearOf, gunStats } from './armory';
 import { checkDefs, DEFAULTS, defs, GUN_STAT_KEYS, perkText, saveDefs, setDefs, type DefName, type Defs, type GunDef, type GunStats, type PerkDef, type ZombieDef } from './defs';
 import { perkIcons } from './icons';
 import { pathTo, renderTree } from './perkTree';
@@ -276,7 +276,7 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
     if (tab === 'guns') {
       const d = draft('guns');
       if (!picked.guns) picked.guns = d.guns[0]?.id ?? '@armory';
-      listEl.append(listItem('@armory', 'Armory settings', 'Upgrade costs, clear bonus'));
+      listEl.append(listItem('@armory', 'Armory settings', 'Levels, stars, modules, clear bonus'));
       for (const g of d.guns) listEl.append(listItem(g.id, g.name, g.price ? `${g.price} cash` : 'Free starter'));
       listEl.append(smallBtn('+ New gun', () => {
         const base = d.guns.find((g) => g.id === picked.guns) ?? d.guns[0];
@@ -337,17 +337,35 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
         section(
           'Upgrades',
           grid(
-            field('Levels per upgrade', numInput(u.max, (v) => { u.max = Math.max(0, Math.round(v)); touched(); }, '1')),
-            field('Damage per level', numInput(u.damagePer, (v) => { u.damagePer = v; touched(); }), '0.2 = +20% a level'),
-            field('Fire rate per level', numInput(u.ratePer, (v) => { u.ratePer = v; touched(); }), '0.1 = 10% faster a level'),
-            field('Paid gun price scale', numInput(u.paidScale, (v) => { u.paidScale = v; touched(); }), 'Upgrades on bought guns cost this much more'),
+            field('Damage per level', numInput(u.damagePer, (v) => { u.damagePer = v; touched(); }), '0.02 = +2% a level'),
+            field('Fire rate per level', numInput(u.ratePer, (v) => { u.ratePer = v; touched(); }), '0.004 = 0.4% faster a level'),
+            field('Special every', numInput(u.specialEvery, (v) => { u.specialEvery = Math.max(1, Math.round(v)); touched(); }, '1'), 'Levels between special boosts'),
+            field('Damage per star', numInput(u.starDamage, (v) => { u.starDamage = v; touched(); }), 'Each star past the first; also +1 special'),
+            field('Paid gun price scale', numInput(u.paidScale, (v) => { u.paidScale = v; touched(); }), 'Levels on bought guns cost this much more'),
           ),
-          field('Costs, level by level', textInput(u.costs.join(', '), (v) => {
-            u.costs = v.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n));
+          field('Level caps at 1, 2, 3 stars', textInput(u.caps.join(', '), (v) => {
+            u.caps = v.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n));
             touched();
-          }), 'Comma separated, one per level'),
+          }), 'Three rising numbers, e.g. 100, 150, 200'),
+          field('Modules for 2 and 3 stars', textInput(u.starModules.join(', '), (v) => {
+            u.starModules = v.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n));
+            touched();
+          }), 'Two numbers'),
+          grid(
+            field('Level cost: base', numInput(u.cost.base, (v) => { u.cost.base = v; touched(); })),
+            field('Level cost: × level', numInput(u.cost.per, (v) => { u.cost.per = v; touched(); })),
+            field('Level cost: × level²', numInput(u.cost.sq, (v) => { u.cost.sq = v; touched(); })),
+          ),
         ),
-        section('Rewards', grid(field('Level clear bonus', numInput(d.clearBonus, (v) => { d.clearBonus = v; touched(); }, '1'), 'Cash for clearing the last stage'))),
+        section(
+          'Rewards',
+          grid(
+            field('Level clear bonus', numInput(d.clearBonus, (v) => { d.clearBonus = v; touched(); }, '1'), 'Cash for clearing the last stage'),
+            field('Modules per clear', numInput(d.modules.clear, (v) => { d.modules.clear = Math.max(0, Math.round(v)); touched(); }, '1')),
+            field('Modules per boss', numInput(d.modules.boss, (v) => { d.modules.boss = Math.max(0, Math.round(v)); touched(); }, '1')),
+            field('Elite module chance', numInput(d.modules.eliteChance, (v) => { d.modules.eliteChance = v; touched(); }), '0.35 = 35%'),
+          ),
+        ),
       );
       return;
     }
@@ -428,7 +446,7 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
     const showPreview = () => {
       const s = d.scaling;
       const at = (t: number) => k.hp * s.hpBase * (1 + t / s.hpDoubleSecs) * (1 + Math.max(0, t - s.lateStart) * s.lateHpPerSec) * (k.id === 'boss' ? s.bossHp : 1);
-      const ar = gunStats(armory.equipped, armory.levels[armory.equipped]);
+      const ar = gunStats(armory.equipped, gearOf(armory, armory.equipped));
       const hits = (t: number) => Math.ceil(at(t) / ar.damage);
       preview.textContent = `Health ${at(0).toFixed(1)} at the start, ${at(180).toFixed(1)} at 3:00, ${at(360).toFixed(1)} at 6:00 · ${hits(0)} / ${hits(180)} / ${hits(360)} hits from your equipped gun`;
     };
