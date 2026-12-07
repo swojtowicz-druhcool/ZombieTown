@@ -745,6 +745,12 @@ input:focus-visible {
 }
 .over.won .actions { flex-wrap: wrap; }
 .over.won .actions .btn.primary { flex: 1 1 40%; }
+.over.paused {
+  border-color: var(--line-2);
+  background: linear-gradient(180deg, rgba(20, 24, 18, 0.96), rgba(10, 12, 9, 0.96));
+  box-shadow: 0 1em 3em rgba(0, 0, 0, 0.6);
+}
+.over.paused h2 { color: var(--text); text-shadow: 0 0.06em 0 #000; }
 
 /* ---------- Stages ---------- */
 
@@ -888,7 +894,7 @@ input:focus-visible {
   cursor: pointer;
 }
 #dev-btn:hover { border-color: var(--hazard); }
-#sound-btn {
+#sound-btn, #pause-btn {
   display: grid;
   place-items: center;
   width: 2.2em;
@@ -901,7 +907,7 @@ input:focus-visible {
   border-radius: 0.5em;
   cursor: pointer;
 }
-#sound-btn .ico { width: 1.2em; height: 1.2em; }
+#sound-btn .ico, #pause-btn .ico { width: 1.2em; height: 1.2em; }
 #sound-btn[hidden] { display: none; }
 
 #dev {

@@ -1,12 +1,11 @@
 import { catalog, charUrl, facingRow, image, packUrl, PLAYER_H, pieceById, pieceId, tileUrl, type PlayerLook, type ZombieLook } from './catalog';
 import { boxesOf } from './collision';
-import { ART, HH, HW, TW, worldToScreen, type View } from './iso';
+import { ART, groundDist, HH, HW, TW, worldToScreen, type View } from './iso';
 import { groundAt, objectId } from './mapdata';
 import { PERIOD, spreadAlpha, spreadsAt, wallEdgeSet, type Spread } from './terrain';
 import type { Camera, Dir, LayerId, ObjCat, Piece } from './types';
 import {
   ATTACK_S,
-  CORPSE_MS,
   type Bullet,
   type Corpse,
   type FxBurst,
@@ -154,10 +153,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
   const { map, cam } = game;
   const zoom = cam.zoom;
   const sh = game.shake;
-  const shakeX = sh > 0 ? Math.sin(performance.now() * 0.05) * sh : 0;
-  const shakeY = sh > 0 ? Math.cos(performance.now() * 0.07) * sh * 0.6 : 0;
+  const shakeX = sh > 0 ? Math.sin(game.clock() * 0.05) * sh : 0;
+  const shakeY = sh > 0 ? Math.cos(game.clock() * 0.07) * sh * 0.6 : 0;
   const screen = (gx: number, gy: number) => worldToScreen(gx, gy, cam, view, shakeX, shakeY);
-  const now = performance.now();
+  const now = game.clock();
 
   ctx.fillStyle = '#0d0e0c';
   ctx.fillRect(0, 0, view.w, view.h);
@@ -238,8 +237,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
     const at = screen(pick.gx, pick.gy);
     batch.push({ depth: pick.gx + pick.gy + 0.2, draw: (c) => (pick.relic ? drawRelic(c, at, u, now) : drawPickup(c, at, u)) });
   }
+  // Bodies stay for the whole run, so skip the ones off screen.
   for (const corpse of game.corpses) {
-    batch.push({ depth: corpse.gx + corpse.gy, draw: (c) => drawCorpse(c, corpse, screen(corpse.gx, corpse.gy), zoom, now) });
+    const at = screen(corpse.gx, corpse.gy);
+    if (cull(at.x, at.y, 0, 0, view, 160 * zoom)) continue;
+    batch.push({ depth: corpse.gx + corpse.gy, draw: (c) => drawCorpse(c, corpse, at, zoom, now) });
   }
   for (const z of game.zombies) {
     batch.push({
@@ -281,6 +283,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
 
   batch.sort((a, b) => a.depth - b.depth);
   for (const item of batch) item.draw(ctx);
+
+  if (!game.editing) drawXray(ctx, game, view, screen, zoom, now, opts);
 
   for (const b of game.bullets) drawTracer(ctx, b, screen, u, zoom);
 
@@ -333,6 +337,167 @@ export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View,
   }
 
   if (opts.ghost) drawGhost(ctx, opts.ghost, screen, zoom);
+}
+
+// ---------- X-ray: actors seen through what stands in front of them ----------
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+interface XrayTarget {
+  depth: number;
+  box: Rect;
+  color: string;
+  draw: (c: CanvasRenderingContext2D) => void;
+}
+
+const XRAY_PLAYER = '120,205,255';
+const XRAY_ZOMBIE = '255,96,80';
+let xrayBufs: HTMLCanvasElement[] = [];
+
+/** Three scratch canvases the size of the view: silhouette, outline, occluder mask. */
+function xrayBuffers(w: number, h: number): CanvasRenderingContext2D[] | null {
+  if (typeof document === 'undefined') return null;
+  if (xrayBufs.length !== 3) xrayBufs = [0, 1, 2].map(() => document.createElement('canvas'));
+  const out: CanvasRenderingContext2D[] = [];
+  for (const cv of xrayBufs) {
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w;
+      cv.height = h;
+    }
+    const g = cv.getContext('2d');
+    if (!g) return null;
+    out.push(g);
+  }
+  return out;
+}
+
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/** Screen box a standing figure of the given height can cover, with room for its sheet's padding. */
+function figureBox(p: Pt, height: number): Rect {
+  const h = height * 1.5;
+  const w = height * 1.4;
+  return { x: p.x - w / 2, y: p.y - h, w, h: h + height * 0.35 };
+}
+
+/**
+ * The player, and zombies within attack range, where map objects drawn after them cover them:
+ * a tinted see-through fill with a bright outline, cut to just the covered pixels.
+ */
+function drawXray(
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  view: View,
+  screen: (gx: number, gy: number) => Pt,
+  zoom: number,
+  now: number,
+  opts: DrawOpts,
+): void {
+  const targets: XrayTarget[] = [];
+  const pl = game.player;
+  if (!game.over) {
+    const at = screen(pl.gx, pl.gy);
+    targets.push({
+      depth: pl.gx + pl.gy,
+      box: figureBox(at, PLAYER_H * zoom),
+      color: XRAY_PLAYER,
+      draw: (c) => drawPlayer(c, game, at, zoom, now),
+    });
+  }
+  for (const z of game.zombies) {
+    if (z.hp <= 0 || groundDist(z.gx, z.gy, pl.gx, pl.gy) > game.range) continue;
+    const at = screen(z.gx, z.gy);
+    targets.push({
+      depth: z.gx + z.gy,
+      box: figureBox(at, ZOMBIE_H * z.scale * zoom),
+      color: XRAY_ZOMBIE,
+      draw: (c) => {
+        if (!drawSpriteZombie(c, z, at, zoom, now)) drawZombie(c, z, at, zoom, now);
+      },
+    });
+  }
+  if (!targets.length) return;
+
+  // Map objects that could stand in front of something.
+  const k = ART * zoom;
+  const occluders: { depth: number; box: Rect; def: Piece; p: Pt }[] = [];
+  for (const o of game.map.objects) {
+    if (opts.hidden.has(o.cat)) continue;
+    const id = objectId(o);
+    const def = pieceById(id);
+    if (!def) continue;
+    const p = screen(o.gx, o.gy);
+    const box = { x: p.x - def.anchor[0] * k, y: p.y - def.anchor[1] * k, w: def.size[0] * k, h: def.size[1] * k };
+    if (cull(box.x, box.y, box.w, box.h, view, 0)) continue;
+    occluders.push({ depth: pieceDepth(o.cat, id, def, o.gx, o.gy), box, def, p });
+  }
+  if (!occluders.length) return;
+
+  const dpr = ctx.getTransform().a || 1;
+  const bufs = xrayBuffers(Math.ceil(view.w * dpr), Math.ceil(view.h * dpr));
+  if (!bufs) return;
+  const [sil, edge, mask] = bufs;
+  const line = Math.max(1, 1.6 * zoom * (TW / 128));
+
+  for (const t of targets) {
+    const front = occluders.filter((o) => o.depth > t.depth && overlaps(o.box, t.box));
+    if (!front.length) continue;
+    const b = t.box;
+    const prep = (g: CanvasRenderingContext2D) => {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
+      g.clearRect(Math.floor(b.x * dpr) - 2, Math.floor(b.y * dpr) - 2, Math.ceil(b.w * dpr) + 4, Math.ceil(b.h * dpr) + 4);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.save();
+      g.beginPath();
+      g.rect(b.x, b.y, b.w, b.h);
+      g.clip();
+    };
+
+    // What covers the figure.
+    prep(mask);
+    for (const o of front) drawPiece(mask, o.def, o.p, zoom, null);
+    mask.restore();
+
+    // The figure, flat-tinted.
+    prep(sil);
+    t.draw(sil);
+    sil.globalCompositeOperation = 'source-in';
+    sil.fillStyle = `rgb(${t.color})`;
+    sil.fillRect(b.x, b.y, b.w, b.h);
+    sil.restore();
+
+    // Its outline: the silhouette nudged every way, less the silhouette itself.
+    prep(edge);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      edge.drawImage(sil.canvas, Math.cos(a) * line, Math.sin(a) * line, view.w, view.h);
+    }
+    edge.globalCompositeOperation = 'destination-out';
+    edge.drawImage(sil.canvas, 0, 0, view.w, view.h);
+    // A faint fill inside the outline.
+    edge.globalCompositeOperation = 'source-over';
+    edge.globalAlpha = 0.3;
+    edge.drawImage(sil.canvas, 0, 0, view.w, view.h);
+    edge.globalAlpha = 1;
+    // Keep only the covered part.
+    edge.globalCompositeOperation = 'destination-in';
+    edge.drawImage(mask.canvas, 0, 0, view.w, view.h);
+    edge.restore();
+
+    ctx.save();
+    ctx.globalAlpha = t.color === XRAY_PLAYER ? 0.9 : 0.7;
+    ctx.drawImage(edge.canvas, b.x * dpr, b.y * dpr, b.w * dpr, b.h * dpr, b.x, b.y, b.w, b.h);
+    ctx.restore();
+  }
 }
 
 /** Rings spreading on the water round someone wading. */
@@ -589,8 +754,6 @@ function drawRelic(ctx: CanvasRenderingContext2D, p: Pt, u: number, now: number)
 const ZOMBIE_H = 80;
 const WALK_FPS = 15;
 const DIE_FPS = 18;
-/** The last part of a corpse's life spent fading out. */
-const CORPSE_FADE_MS = 700;
 /** Zombie speed the walk animation is timed for; faster ones step faster. */
 const WALK_SPEED = 78 * (TW / 128);
 
@@ -663,10 +826,7 @@ function drawCorpse(ctx: CanvasRenderingContext2D, c: Corpse, p: Pt, zoom: numbe
   if (!look || !file) return;
   const age = now - c.t0;
   const frame = Math.min(look.frames - 1, Math.floor((age / 1000) * DIE_FPS));
-  ctx.save();
-  ctx.globalAlpha = Math.max(0, Math.min(1, (CORPSE_MS - age) / CORPSE_FADE_MS));
   drawFrame(ctx, look, packUrl(file), frame, c.face, p, lookScale(look, c.scale, zoom));
-  ctx.restore();
 }
 
 /** Stand-in while a zombie's sheet is still loading. */
