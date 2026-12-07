@@ -3,7 +3,7 @@
 // that path are marked. OK takes the selected offer.
 import { perkText } from './defs';
 import type { Game } from './game';
-import { icon, perkIcons } from './icons';
+import { fillGem } from './icons';
 import { BRANCHES, canTake, missing, PERK, type Perk } from './perks';
 import { pathTo, pips, renderTree, type NodeState } from './perkTree';
 import { richText } from './progressMap';
@@ -126,7 +126,7 @@ export function levelUpScreen(game: Game, onTake: (perk: Perk) => void): HTMLEle
       if (p !== focus && path.has(p.id)) btn.classList.add('toward');
       const gem = document.createElement('span');
       gem.className = 'gem';
-      gem.innerHTML = perkIcons[p.icon] ?? icon.bolt;
+      fillGem(gem, p);
       btn.setAttribute('aria-label', p.name);
       btn.title = p.name;
       const name = document.createElement('b');

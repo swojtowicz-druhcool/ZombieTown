@@ -289,6 +289,10 @@ for (const [tileset, table] of Object.entries(MIXED_GROUND)) {
     check(!problems.length, `data/${name}.json: ${problems.join('; ')}`);
   }
   for (const perk of defs.perks.perks) check(!/\{\w+%?\}/.test(perkText(perk)), `perk ${perk.id}: desc names a value it doesn't have`);
+  // Painted perk and boss-bonus art must exist under assets/.
+  for (const item of [...defs.perks.perks, ...defs.perks.boons]) {
+    if (item.art) check(fs.existsSync(path.join('assets', item.art)), `${item.id}: art ${item.art} is missing`);
+  }
   // Every shown perk tree is the diamond: tier 1 → two tier 2s → a capstone needing either → the elite perk.
   for (const b of defs.perks.branches) {
     const notes = shapeNotes(defs.perks, b.id);

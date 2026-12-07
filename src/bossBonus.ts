@@ -2,7 +2,7 @@
 // select it, then take it (or tap it again).
 import { boonLine, type BoonDef } from './defs';
 import type { Game } from './game';
-import { icon, perkIcons } from './icons';
+import { fillGem, icon } from './icons';
 import { PERK } from './perks';
 
 /** A boss bonus as a card: icon, name, effect lines and flavour. */
@@ -11,7 +11,7 @@ export function boonCard(boon: BoonDef): HTMLElement {
   card.className = 'boon-card';
   const gem = document.createElement('span');
   gem.className = 'boon-gem';
-  gem.innerHTML = perkIcons[boon.icon] ?? icon.bolt;
+  fillGem(gem, boon);
   const name = document.createElement('b');
   name.className = 'boon-name';
   name.textContent = boon.name;

@@ -4,7 +4,7 @@
 import { boonCard } from './bossBonus';
 import { BOON_STATS, BOON_UNITS, cycles, perkText, type BoonDef, type BoonEffect, type BoonKind, type BoonStat, type PerkDef, type PerksFile } from './defs';
 import { field, grid, numInput, section, select, smallBtn, textInput, uniqueId } from './formKit';
-import { icon, perkIcons } from './icons';
+import { fillGem, perkIcons } from './icons';
 
 export interface PerkPageCtx {
   /** The draft perks file. */
@@ -246,7 +246,7 @@ export function renderTreePage(host: HTMLElement, ctx: PerkPageCtx, branchId: st
       node.style.top = `${yEm(y)}em`;
       const gem = document.createElement('span');
       gem.className = 'gem';
-      gem.innerHTML = perkIcons[p.icon] ?? icon.bolt;
+      fillGem(gem, p);
       const name = document.createElement('b');
       name.textContent = p.name;
       const tag = document.createElement('small');
@@ -570,13 +570,14 @@ function perkFields(perk: PerkDef, ctx: PerkPageCtx, onTree: () => void): HTMLEl
         field('Role', role),
         field('Max ranks', numInput(perk.max, (v) => { perk.max = Math.max(0, Math.round(v)); ctx.touched(); onTree(); }, '1'), '0 = no cap'),
         field('Player level', numInput(perk.level ?? 0, (v) => { if (v > 0) perk.level = Math.round(v); else delete perk.level; ctx.touched(); }, '1'), 'Needed before it is offered; 0 = any'),
+        field('Art', textInput(perk.art ?? '', (v) => { if (v.trim()) perk.art = v.trim(); else delete perk.art; ctx.touched(); onTree(); }), 'Image under assets/, e.g. icons/perks/<id>.webp; blank uses the line icon'),
       ),
       field('Description', textInput(perk.desc, (v) => { perk.desc = v; showDesc(); ctx.touched(); }, true), '{name} shows a value, {name%} shows it as a percent'),
       descOut,
     ),
     section('Requirements', reqs),
     section('Values', Object.assign(document.createElement('p'), { className: 'ge-note', textContent: 'Numbers the effect uses. Changing them changes the game; new names do nothing until code reads them.' }), values),
-    section('Icon', icons),
+    section('Line icon (shown without art)', icons),
     section('', smallBtn('Delete this perk', () => {
       if (!window.confirm(`Delete ${perk.name}? Perks that need it lose that requirement.`)) return;
       for (const p of d.perks) {
@@ -690,12 +691,13 @@ export function renderBoonPage(host: HTMLElement, ctx: PerkPageCtx, boonId: stri
       grid(
         field('Id', textInput(boon.id, (v) => { boon.id = v; ctx.touched(true); })),
         field('Name', textInput(boon.name, (v) => { boon.name = v; ctx.touched(true); showPreview(); })),
+        field('Art', textInput(boon.art ?? '', (v) => { if (v.trim()) boon.art = v.trim(); else delete boon.art; ctx.touched(); showPreview(); }), 'Image under assets/, e.g. icons/boons/<id>.webp'),
       ),
       field('Flavour', textInput(boon.desc, (v) => { boon.desc = v; ctx.touched(); showPreview(); }), 'A line under the effects; optional'),
     ),
     section('Card', preview),
     section('Effects', effects),
-    section('Icon', icons),
+    section('Line icon (shown without art)', icons),
     section('', smallBtn('Delete this bonus', () => {
       if (!window.confirm(`Delete ${boon.name}?`)) return;
       d.boons.splice(d.boons.indexOf(boon), 1);
