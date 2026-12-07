@@ -116,8 +116,14 @@ function spreadLayer(s: Spread, x: number, y: number): HTMLCanvasElement | null 
     }
   }
   g.putImageData(data, 0, 0);
-  spreadLayers.set(key, canvas);
-  return canvas;
+  // A canvas made for reading back stays in main memory; drawn every frame, it would be sent to
+  // the GPU every frame. Keep a plain copy instead.
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = TOP_H;
+  out.getContext('2d')?.drawImage(canvas, 0, 0);
+  spreadLayers.set(key, out);
+  return out;
 }
 
 /** A ground cell: its own tile, then whatever neighbouring terrain runs onto it. */
@@ -359,15 +365,19 @@ const XRAY_PLAYER = '120,205,255';
 const XRAY_ZOMBIE = '255,96,80';
 let xrayBufs: HTMLCanvasElement[] = [];
 
-/** Three scratch canvases the size of the view: silhouette, outline, occluder mask. */
+/**
+ * Three scratch canvases at least w by h: silhouette, outline, occluder mask. They hold one
+ * figure's box at a time, not the whole view, so each pass touches only the pixels it needs.
+ */
 function xrayBuffers(w: number, h: number): CanvasRenderingContext2D[] | null {
   if (typeof document === 'undefined') return null;
   if (xrayBufs.length !== 3) xrayBufs = [0, 1, 2].map(() => document.createElement('canvas'));
   const out: CanvasRenderingContext2D[] = [];
   for (const cv of xrayBufs) {
-    if (cv.width !== w || cv.height !== h) {
-      cv.width = w;
-      cv.height = h;
+    // Grow in steps so a figure walking around doesn't resize (and clear) them every frame.
+    if (cv.width < w || cv.height < h) {
+      cv.width = Math.max(cv.width, Math.ceil(w / 64) * 64);
+      cv.height = Math.max(cv.height, Math.ceil(h / 64) * 64);
     }
     const g = cv.getContext('2d');
     if (!g) return null;
@@ -441,26 +451,36 @@ function drawXray(
   if (!occluders.length) return;
 
   const dpr = ctx.getTransform().a || 1;
-  const bufs = xrayBuffers(Math.ceil(view.w * dpr), Math.ceil(view.h * dpr));
-  if (!bufs) return;
-  const [sil, edge, mask] = bufs;
   const line = Math.max(1, 1.6 * zoom * (TW / 128));
+  const pad = Math.ceil(line * dpr) + 2;
 
   for (const t of targets) {
     const front = occluders.filter((o) => o.depth > t.depth && overlaps(o.box, t.box));
     if (!front.length) continue;
     const b = t.box;
+    // The box in buffer pixels, with room round it for the outline.
+    const bw = Math.ceil(b.w * dpr) + pad * 2;
+    const bh = Math.ceil(b.h * dpr) + pad * 2;
+    const bufs = xrayBuffers(bw, bh);
+    if (!bufs) return;
+    const [sil, edge, mask] = bufs as [CanvasRenderingContext2D, CanvasRenderingContext2D, CanvasRenderingContext2D];
+    const ox = b.x * dpr - pad;
+    const oy = b.y * dpr - pad;
+    // Draw in view coordinates, landing in the buffer's corner.
     const prep = (g: CanvasRenderingContext2D) => {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalCompositeOperation = 'source-over';
       g.globalAlpha = 1;
-      g.clearRect(Math.floor(b.x * dpr) - 2, Math.floor(b.y * dpr) - 2, Math.ceil(b.w * dpr) + 4, Math.ceil(b.h * dpr) + 4);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, bw, bh);
       g.save();
       g.beginPath();
-      g.rect(b.x, b.y, b.w, b.h);
+      g.rect(0, 0, bw, bh);
       g.clip();
+      g.setTransform(dpr, 0, 0, dpr, -ox, -oy);
     };
+    // Buffer to buffer, pixel for pixel, shifted by (dx, dy).
+    const copy = (to: CanvasRenderingContext2D, from: CanvasRenderingContext2D, dx = 0, dy = 0) =>
+      to.drawImage(from.canvas, 0, 0, bw, bh, dx, dy, bw, bh);
 
     // What covers the figure.
     prep(mask);
@@ -472,30 +492,31 @@ function drawXray(
     t.draw(sil);
     sil.globalCompositeOperation = 'source-in';
     sil.fillStyle = `rgb(${t.color})`;
-    sil.fillRect(b.x, b.y, b.w, b.h);
+    sil.fillRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2);
     sil.restore();
 
     // Its outline: the silhouette nudged every way, less the silhouette itself.
     prep(edge);
+    edge.setTransform(1, 0, 0, 1, 0, 0);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      edge.drawImage(sil.canvas, Math.cos(a) * line, Math.sin(a) * line, view.w, view.h);
+      copy(edge, sil, Math.cos(a) * line * dpr, Math.sin(a) * line * dpr);
     }
     edge.globalCompositeOperation = 'destination-out';
-    edge.drawImage(sil.canvas, 0, 0, view.w, view.h);
+    copy(edge, sil);
     // A faint fill inside the outline.
     edge.globalCompositeOperation = 'source-over';
     edge.globalAlpha = 0.3;
-    edge.drawImage(sil.canvas, 0, 0, view.w, view.h);
+    copy(edge, sil);
     edge.globalAlpha = 1;
     // Keep only the covered part.
     edge.globalCompositeOperation = 'destination-in';
-    edge.drawImage(mask.canvas, 0, 0, view.w, view.h);
+    copy(edge, mask);
     edge.restore();
 
     ctx.save();
     ctx.globalAlpha = t.color === XRAY_PLAYER ? 0.9 : 0.7;
-    ctx.drawImage(edge.canvas, b.x * dpr, b.y * dpr, b.w * dpr, b.h * dpr, b.x, b.y, b.w, b.h);
+    ctx.drawImage(edge.canvas, 0, 0, bw, bh, ox / dpr, oy / dpr, bw / dpr, bh / dpr);
     ctx.restore();
   }
 }
@@ -759,12 +780,49 @@ const WALK_SPEED = 78 * (TW / 128);
 
 /** Sheet rows face clockwise from east, in screen space. */
 
-/** Draw one sheet frame with the figure's feet at p. False if the sheet hasn't loaded yet. */
-function drawFrame(ctx: CanvasRenderingContext2D, look: { cell: number; foot: [number, number] }, url: string, frame: number, face: number, p: Pt, k: number): boolean {
+/** Tinted sheet cells, by sheet, filter and cell; the oldest go first past TINT_CELLS. */
+const tintCells = new Map<string, HTMLCanvasElement>();
+const TINT_CELLS = 400;
+
+/**
+ * One sheet cell with a canvas filter applied, drawn once and kept. Drawing through `ctx.filter`
+ * every frame renders each figure through a layer of its own, which with a crowd of hit or
+ * frozen zombies costs more than the rest of the frame put together.
+ */
+function tintCell(img: HTMLImageElement, url: string, tint: string, sx: number, sy: number, c: number): HTMLCanvasElement | null {
+  const key = `${url}|${tint}|${sx},${sy}`;
+  const hit = tintCells.get(key);
+  if (hit) {
+    // Most recently used last, so eviction takes the stalest.
+    tintCells.delete(key);
+    tintCells.set(key, hit);
+    return hit;
+  }
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = c;
+  canvas.height = c;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  g.filter = tint;
+  g.drawImage(img, sx, sy, c, c, 0, 0, c, c);
+  tintCells.set(key, canvas);
+  if (tintCells.size > TINT_CELLS) tintCells.delete(tintCells.keys().next().value!);
+  return canvas;
+}
+
+/** Draw one sheet frame with the figure's feet at p, through a canvas filter if given. False if the sheet hasn't loaded yet. */
+function drawFrame(ctx: CanvasRenderingContext2D, look: { cell: number; foot: [number, number] }, url: string, frame: number, face: number, p: Pt, k: number, tint?: string): boolean {
   const img = image(url);
   if (!img) return false;
   const c = look.cell;
-  ctx.drawImage(img, frame * c, facingRow(face) * c, c, c, p.x - look.foot[0] * k, p.y - look.foot[1] * k, c * k, c * k);
+  const sx = frame * c;
+  const sy = facingRow(face) * c;
+  const x = p.x - look.foot[0] * k;
+  const y = p.y - look.foot[1] * k;
+  const cell = tint ? tintCell(img, url, tint, sx, sy, c) : null;
+  if (cell) ctx.drawImage(cell, x, y, c * k, c * k);
+  else ctx.drawImage(img, sx, sy, c, c, x, y, c * k, c * k);
   return true;
 }
 
@@ -789,12 +847,14 @@ function drawSpriteZombie(ctx: CanvasRenderingContext2D, z: Zombie, p: Pt, zoom:
     frame = Math.floor((now / 1000 + z.phase) * WALK_FPS * pace) % look.frames;
   }
   if (!file) return false;
-  ctx.save();
-  if (z.hit > 0) ctx.filter = 'brightness(2.2)';
-  else if ((z.slow ?? 0) > 0) ctx.filter = 'sepia(1) hue-rotate(160deg) saturate(2.5)';
-  else if ((z.rush ?? 0) > 0) ctx.filter = 'hue-rotate(250deg) saturate(1.8)';
+  const tint =
+    z.hit > 0 ? 'brightness(2.2)'
+    : (z.slow ?? 0) > 0 ? 'sepia(1) hue-rotate(160deg) saturate(2.5)'
+    : (z.rush ?? 0) > 0 ? 'hue-rotate(250deg) saturate(1.8)'
+    : undefined;
   const big = z.kind === 'elite' || z.kind === 'boss';
   if (big) {
+    ctx.save();
     const glow = z.kind === 'boss' ? '255,90,60' : '192,92,255';
     const s = z.scale * zoom * (TW / 128);
     ctx.strokeStyle = `rgba(${glow},${0.35 + 0.2 * Math.sin(now / 180 + z.phase)})`;
@@ -802,10 +862,9 @@ function drawSpriteZombie(ctx: CanvasRenderingContext2D, z: Zombie, p: Pt, zoom:
     ctx.beginPath();
     ctx.ellipse(p.x, p.y + 2, 16 * s, 8 * s, 0, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
   }
-  const ok = drawFrame(ctx, look, packUrl(file), frame, face, p, k);
-  ctx.restore();
-  return ok;
+  return drawFrame(ctx, look, packUrl(file), frame, face, p, k, tint);
 }
 
 function drawHealth(ctx: CanvasRenderingContext2D, z: Zombie, p: Pt, zoom: number): void {
@@ -942,11 +1001,9 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, p: Pt, zoom: numb
       ctx.lineTo(p.x, p.y - 16 * u);
       ctx.stroke();
     }
-    ctx.save();
-    if (game.playerHurt > 0) ctx.filter = 'brightness(2.2)';
     const k = (PLAYER_H / Math.max(1, look.height)) * zoom;
-    const ok = file ? drawFrame(ctx, look, charUrl(file), pose.frame, game.face, p, k) : false;
-    ctx.restore();
+    const tint = game.playerHurt > 0 ? 'brightness(2.2)' : undefined;
+    const ok = file ? drawFrame(ctx, look, charUrl(file), pose.frame, game.face, p, k, tint) : false;
     if (ok) return;
   }
   drawPlayerShape(ctx, game, p, zoom, now);

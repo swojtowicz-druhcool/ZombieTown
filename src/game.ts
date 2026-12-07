@@ -233,8 +233,11 @@ const GRACE_S = 3;
 const BASE_SPEED = 220 * U;
 /** Body sizes zombies path for: walkers and runners, and everything bigger. */
 const NAV_RADII = [0.22, 0.34];
-/** Seconds between path updates toward a moving target; the fields take turns, so each one refreshes half as often. */
-const FLOW_EVERY = 0.08;
+/**
+ * Path search work per frame, in nav nodes, for each field. A search covers the whole map, so it
+ * is spread over frames rather than done at once: one would stall a frame on a big map.
+ */
+const FLOW_BUDGET = 4000;
 /** Seconds between a zombie's checks for a straight line to its target. */
 const LOS_EVERY = 0.25;
 /** The range ellipse fills this much of the view (its width, or twice its height). */
@@ -265,8 +268,6 @@ export class Game {
   decoy: (Actor & { life: number }) | null = null;
   index: MapIndex = emptyIndex();
   private flows: FlowField[] = [];
-  private flowT = 0;
-  private flowTurn = 0;
   time = 0;
   kills = 0;
   level = 1;
@@ -405,7 +406,6 @@ export class Game {
     this.flows = NAV_RADII.map((r) => new FlowField(this.index, this.map.cols, this.map.rows, r));
     const at = this.decoy ?? this.player;
     for (const flow of this.flows) flow.update(at.gx, at.gy);
-    this.flowT = 0;
     this.nudge(this.player, 0.22);
     for (const z of this.zombies) this.nudge(z, z.radius);
   }
@@ -800,12 +800,7 @@ export class Game {
     const scale = 1 + this.time / 80;
     const target = this.decoy ?? this.player;
     const summons: Zombie[] = [];
-    this.flowT -= dt;
-    if (this.flowT <= 0) {
-      this.flowT = FLOW_EVERY;
-      this.flowTurn = (this.flowTurn + 1) % Math.max(1, this.flows.length);
-      this.flows[this.flowTurn]?.update(target.gx, target.gy);
-    }
+    for (const flow of this.flows) flow.track(target.gx, target.gy, FLOW_BUDGET);
     for (const z of this.zombies) {
       if (z.slow) {
         z.slow = Math.max(0, z.slow - dt);

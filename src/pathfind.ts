@@ -12,29 +12,64 @@ const NEIGHBOURS: [number, number, number][] = [
   [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
   [1, 1, DIAG], [1, -1, DIAG], [-1, 1, DIAG], [-1, -1, DIAG],
 ];
+const STEP_COST = new Float64Array(NEIGHBOURS.map(([, , c]) => c));
 
-/** Walkable nodes for one body size, and the distance from each to the target. */
+/**
+ * Walkable nodes for one body size, and the distance from each to the target.
+ *
+ * A search covers the whole map, which on a big map takes long enough to drop frames, so
+ * `track` runs it a slice at a time into a second buffer and swaps it in when done; zombies
+ * follow the last finished one meanwhile. `update` runs a search through at once.
+ */
 export class FlowField {
   readonly w: number;
   readonly h: number;
   private open: Uint8Array;
   /** Cost multiplier for stepping onto each node. */
   private cost: Float32Array;
+  /** Bit k set: the step to NEIGHBOURS[k] is open (in bounds, walkable, no cut corner). */
+  private moves: Uint8Array;
+  /** Index offset of each neighbour. */
+  private offset: Int32Array;
+  /** Distances of the last finished search: what zombies follow. */
   private dist: Float64Array;
+  /** Distances of the search in progress. */
+  private work: Float64Array;
+  private heap: NodeHeap;
   private targetNode = -1;
+  /** Target node of the search in progress, or -1 when none is running. */
+  private searching = -1;
 
   constructor(index: MapIndex, cols: number, rows: number, readonly radius: number) {
-    this.w = cols * RES;
-    this.h = rows * RES;
-    this.open = new Uint8Array(this.w * this.h);
-    this.cost = new Float32Array(this.w * this.h).fill(1);
-    this.dist = new Float64Array(this.w * this.h).fill(Infinity);
-    for (let y = 0; y < this.h; y++) {
-      for (let x = 0; x < this.w; x++) {
+    const w = (this.w = cols * RES);
+    const h = (this.h = rows * RES);
+    const n = w * h;
+    this.open = new Uint8Array(n);
+    this.cost = new Float32Array(n).fill(1);
+    this.dist = new Float64Array(n).fill(Infinity);
+    this.work = new Float64Array(n).fill(Infinity);
+    this.heap = new NodeHeap(n);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
         const gx = (x + 0.5) * STEP;
         const gy = (y + 0.5) * STEP;
-        this.open[y * this.w + x] = fits(gx, gy, radius, index, cols, rows) ? 1 : 0;
-        if (index.water.length && inWater(index, gx, gy)) this.cost[y * this.w + x] = WATER_COST;
+        this.open[y * w + x] = fits(gx, gy, radius, index, cols, rows) ? 1 : 0;
+        if (index.water.length && inWater(index, gx, gy)) this.cost[y * w + x] = WATER_COST;
+      }
+    }
+    this.offset = new Int32Array(NEIGHBOURS.map(([dx, dy]) => dy * w + dx));
+    this.moves = new Uint8Array(n);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!this.open[y * w + x]) continue;
+        let mask = 0;
+        NEIGHBOURS.forEach(([dx, dy], k) => {
+          if (!this.walkable(x + dx, y + dy)) return;
+          // No cutting corners past a wall.
+          if (dx && dy && (!this.walkable(x + dx, y) || !this.walkable(x, y + dy))) return;
+          mask |= 1 << k;
+        });
+        this.moves[y * w + x] = mask;
       }
     }
   }
@@ -72,35 +107,58 @@ export class FlowField {
     return -1;
   }
 
-  /** Recompute distances if the target moved to another node. */
+  /** Recompute distances now if the target moved to another node. */
   update(gx: number, gy: number): void {
     const start = this.nearestOpen(gx, gy);
     if (start < 0 || start === this.targetNode) return;
-    this.targetNode = start;
-    const { w, dist } = this;
-    dist.fill(Infinity);
-    dist[start] = 0;
-    const heap = new MinHeap();
-    heap.push(start, 0);
+    this.begin(start);
+    this.run(Infinity);
+  }
+
+  /**
+   * Keep the distances heading for a moving target, doing at most `budget` nodes of search
+   * work: finishes the search under way, or starts one if the target moved to another node.
+   */
+  track(gx: number, gy: number, budget: number): void {
+    if (this.searching < 0) {
+      const start = this.nearestOpen(gx, gy);
+      if (start < 0 || start === this.targetNode) return;
+      this.begin(start);
+    }
+    this.run(budget);
+  }
+
+  private begin(start: number): void {
+    this.searching = start;
+    this.work.fill(Infinity);
+    this.work[start] = 0;
+    this.heap.clear();
+    this.heap.push(start, 0);
+  }
+
+  /** Settle up to `budget` nodes of the search under way; on finishing, it becomes the field. */
+  private run(budget: number): void {
+    const { work: dist, heap, moves, offset, cost } = this;
     while (heap.size) {
-      const [i, d] = heap.pop();
+      if (budget-- <= 0) return;
+      const i = heap.pop();
+      const d = heap.popped;
       if (d > dist[i]!) continue;
-      const x = i % w;
-      const y = (i - x) / w;
-      for (const [dx, dy, cost] of NEIGHBOURS) {
-        const nx = x + dx;
-        const ny = y + dy;
-        if (!this.walkable(nx, ny)) continue;
-        // No cutting corners past a wall.
-        if (dx && dy && (!this.walkable(x + dx, y) || !this.walkable(x, y + dy))) continue;
-        const j = ny * w + nx;
-        const nd = d + cost * this.cost[j]!;
+      const mask = moves[i]!;
+      for (let k = 0; k < 8; k++) {
+        if (!(mask & (1 << k))) continue;
+        const j = i + offset[k]!;
+        const nd = d + STEP_COST[k]! * cost[j]!;
         if (nd < dist[j]!) {
           dist[j] = nd;
           heap.push(j, nd);
         }
       }
     }
+    this.work = this.dist;
+    this.dist = dist;
+    this.targetNode = this.searching;
+    this.searching = -1;
   }
 
   /**
@@ -111,19 +169,16 @@ export class FlowField {
     let here = this.node(gx, gy);
     if (here < 0 || !this.open[here] || this.dist[here] === Infinity) here = this.nearestOpen(gx, gy);
     if (here < 0 || this.dist[here] === Infinity) return null;
-    const x = here % this.w;
-    const y = (here - x) / this.w;
     let best = here;
     let bestD = this.dist[here]!;
-    for (const [dx, dy] of NEIGHBOURS) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (!this.walkable(nx, ny)) continue;
-      if (dx && dy && (!this.walkable(x + dx, y) || !this.walkable(x, y + dy))) continue;
-      const d = this.dist[ny * this.w + nx]!;
+    const mask = this.moves[here]!;
+    for (let k = 0; k < 8; k++) {
+      if (!(mask & (1 << k))) continue;
+      const j = here + this.offset[k]!;
+      const d = this.dist[j]!;
       if (d < bestD) {
         bestD = d;
-        best = ny * this.w + nx;
+        best = j;
       }
     }
     const bx = best % this.w;
@@ -144,20 +199,34 @@ export class FlowField {
   }
 }
 
-/** A binary min-heap of node indexes keyed by distance. */
-class MinHeap {
-  private ids: number[] = [];
-  private keys: number[] = [];
+/** A binary min-heap of node indexes keyed by distance, in typed arrays that grow as needed. */
+class NodeHeap {
+  private ids: Int32Array;
+  private keys: Float64Array;
+  size = 0;
+  /** Key of the node `pop` last returned. */
+  popped = 0;
 
-  get size(): number {
-    return this.ids.length;
+  constructor(capacity: number) {
+    this.ids = new Int32Array(Math.max(16, capacity));
+    this.keys = new Float64Array(Math.max(16, capacity));
+  }
+
+  clear(): void {
+    this.size = 0;
   }
 
   push(id: number, key: number): void {
+    if (this.size === this.ids.length) {
+      const ids = new Int32Array(this.size * 2);
+      const keys = new Float64Array(this.size * 2);
+      ids.set(this.ids);
+      keys.set(this.keys);
+      this.ids = ids;
+      this.keys = keys;
+    }
     const { ids, keys } = this;
-    let i = ids.length;
-    ids.push(id);
-    keys.push(key);
+    let i = this.size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
       if (keys[p]! <= key) break;
@@ -169,13 +238,14 @@ class MinHeap {
     keys[i] = key;
   }
 
-  pop(): [number, number] {
+  pop(): number {
     const { ids, keys } = this;
-    const top: [number, number] = [ids[0]!, keys[0]!];
-    const lastId = ids.pop()!;
-    const lastKey = keys.pop()!;
-    const n = ids.length;
+    const top = ids[0]!;
+    this.popped = keys[0]!;
+    const n = --this.size;
     if (n) {
+      const lastId = ids[n]!;
+      const lastKey = keys[n]!;
       let i = 0;
       for (;;) {
         const l = 2 * i + 1;
