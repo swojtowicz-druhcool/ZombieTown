@@ -196,7 +196,7 @@ export function openProgressMap(parent: HTMLElement, tab: MapTab = 'survivor', r
     box.className = 'pm-perks';
     const chips = document.createElement('div');
     chips.className = 'pm-branches';
-    for (const b of Object.values(BRANCHES)) {
+    for (const b of Object.values(BRANCHES).filter((x) => !x.hidden)) {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = `pm-branch${b.id === branch ? ' on' : ''}`;
@@ -244,7 +244,7 @@ export function openProgressMap(parent: HTMLElement, tab: MapTab = 'survivor', r
       const reqs = (focus.req ?? []).map(([id, n]) => `${PERK[id]?.name ?? id}${n > 1 ? ` ${n}` : ''}`);
       if (focus.level) reqs.push(`level ${focus.level}`);
       const left = run ? missing(focus, run.ranks, run.level) : reqs;
-      need.textContent = left.length ? `Needs ${left.join(', ')}${focus.trunk ? ', then a relic from an elite or boss' : ''}` : focus.trunk ? 'Granted by a relic from an elite or boss' : run ? 'Can be offered at a level-up' : 'A starting perk';
+      need.textContent = left.length ? `Needs ${left.join(', ')}${focus.trunk ? ', then a relic from an elite' : ''}` : focus.trunk ? 'Granted by a relic from an elite' : run ? 'Can be offered at a level-up' : 'A starting perk';
       detail.append(h, meta, desc, need);
       renderTree(tree, branch, { focus: focus.id, path: pathTo(focus.id), ranks, state, onPick: (p) => { focus = p; draw(); } });
     };

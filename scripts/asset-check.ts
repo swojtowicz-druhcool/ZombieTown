@@ -5,6 +5,8 @@ import path from 'node:path';
 import { buyGun, buyLevels, buyStar, equipGun, gearOf, guns, gunStats, levelCap, levelCost, MAX_STARS, maxLevel, starCost, type Armory } from '../src/armory.ts';
 import { attackMul, buyLevel, FEATS, hasFeat, MAX_LEVEL, xpCost, type Survivor } from '../src/survivor.ts';
 import { checkDefs, DEF_NAMES, defs, perkText } from '../src/defs.ts';
+import { canTake, PERKS, rollBoons, rollOffer } from '../src/perks.ts';
+import { shapeNotes } from '../src/perkEditor.ts';
 import { catalog, isMixedGround, MIXED_GROUND, pieceId, PLAYER, setManifests, setTileset, TILESETS, ZOMBIE_PACK } from '../src/catalog.ts';
 import { DENSITIES, generateMap, MAP_KINDS } from '../src/generate.ts';
 import { fits, groundAt, indexMap, inWater, isTownMap, isWaterGround, normalizeMap, objectId, placementOk, resizeMap, setGround } from '../src/mapdata.ts';
@@ -287,6 +289,21 @@ for (const [tileset, table] of Object.entries(MIXED_GROUND)) {
     check(!problems.length, `data/${name}.json: ${problems.join('; ')}`);
   }
   for (const perk of defs.perks.perks) check(!/\{\w+%?\}/.test(perkText(perk)), `perk ${perk.id}: desc names a value it doesn't have`);
+  // Every shown perk tree is the diamond: tier 1 → two tier 2s → a capstone needing either → the elite perk.
+  for (const b of defs.perks.branches) {
+    const notes = shapeNotes(defs.perks, b.id);
+    check(!notes.length, `perk tree ${b.id}: ${notes.join('; ')}`);
+  }
+  {
+    // "Any one" requirements: the capstone opens with either tier-2 perk, not before.
+    const cap = PERKS.find((p) => p.branch === 'fire' && p.capstone)!;
+    const [a1, a2] = cap.req!;
+    check(!canTake(cap, {}, 1) && canTake(cap, { [a1![0]]: a1![1] }, 1) && canTake(cap, { [a2![0]]: a2![1] }, 1), 'perks: an any-one requirement is not either-or');
+    const hidden = new Set(defs.perks.branches.filter((b) => b.hidden).map((b) => b.id));
+    const all = Object.fromEntries(PERKS.map((p) => [p.id, 0]));
+    for (let i = 0; i < 50; i++) check(rollOffer(all, 99, 3).every((p) => !hidden.has(p.branch) && !p.trunk), 'perks: a level-up offered a vault or elite perk');
+    check(rollBoons(3).length === 3 && new Set(rollBoons(3).map((b) => b.id)).size === 3, 'boss bonuses: an offer is not three different bonuses');
+  }
   const GUNS = guns();
   check(GUNS.filter((g) => g.price === 0).length >= 1, 'armory: no free gun');
   check(levelCap(1) < levelCap(2) && levelCap(2) < levelCap(3) && levelCap(3) === maxLevel(), 'armory: level caps must rise with stars');

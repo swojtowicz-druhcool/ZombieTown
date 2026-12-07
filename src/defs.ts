@@ -123,6 +123,8 @@ export interface BranchDef {
   id: string;
   name: string;
   color: string;
+  /** A hidden branch (the vault) is never offered or drawn; boss bonuses grant its perks. */
+  hidden?: boolean;
 }
 
 export interface PerkDef {
@@ -139,17 +141,45 @@ export interface PerkDef {
   values: Record<string, number>;
   /** [perk id, ranks needed] */
   req?: [string, number][];
+  /** Needs any one of `req` rather than all of them. */
+  any?: boolean;
+  /** Where the perk sits in its tree: [x, % across; row, from 0 at the top]. Set by the editor. */
+  at?: [number, number];
   /** Player level needed. */
   level?: number;
   capstone?: boolean;
-  /** The branch's last and strongest perk: never offered at a level-up, only by the relic an elite or boss drops. */
+  /** The branch's elite perk: never offered at a level-up, only by the relic an elite drops. */
   trunk?: boolean;
+}
+
+/** Stats a boss bonus can raise. Shares (0.5 = +50%) except hearts, pierce and pellets, which add whole units. */
+export type BoonStat = 'damage' | 'rate' | 'speed' | 'range' | 'reload' | 'crit' | 'magnet' | 'xp' | 'hearts' | 'pierce' | 'pellets';
+export const BOON_STATS: BoonStat[] = ['damage', 'rate', 'speed', 'range', 'reload', 'crit', 'magnet', 'xp', 'hearts', 'pierce', 'pellets'];
+/** Stats that add whole units rather than a share. */
+export const BOON_UNITS: BoonStat[] = ['hearts', 'pierce', 'pellets'];
+
+export type BoonEffect =
+  | { kind: 'stat'; stat: BoonStat; add: number }
+  /** Strikes a zombie in range every `every` seconds for `damage` × the bullet damage, then jumps to `arcs` more within `arcRange` pixels for `arcDamage` ×. */
+  | { kind: 'lightning'; every: number; damage: number; arcs: number; arcDamage: number; arcRange: number }
+  | { kind: 'perk'; perk: string; ranks: number };
+export type BoonKind = BoonEffect['kind'];
+
+/** A boss bonus: killing the boss offers three of these. */
+export interface BoonDef {
+  id: string;
+  name: string;
+  icon: string;
+  /** Flavour line under the effects. */
+  desc: string;
+  effects: BoonEffect[];
 }
 
 export interface PerksFile {
   offer: { choices: number };
   branches: BranchDef[];
   perks: PerkDef[];
+  boons: BoonDef[];
 }
 
 // ---------- The registry ----------
@@ -242,8 +272,72 @@ export function checkDefs(name: DefName, data: unknown): string[] {
       for (const [k, v] of Object.entries(perk.values ?? {})) num(v, `${perk.id} ${k}`);
     }
     if (!known.has('vital')) out.push('the "vital" perk fills empty offers and must exist');
+    for (const perk of p.perks) {
+      if (cycles(p.perks, perk.id)) {
+        out.push(`${perk.id}: its requirements loop back to itself`);
+        break;
+      }
+    }
+    if (!Array.isArray(p.boons)) out.push('no boss bonuses');
+    else {
+      ids(p.boons, 'boss bonuses');
+      if (p.boons.length < 3) out.push('needs at least 3 boss bonuses to offer');
+      for (const b of p.boons) {
+        if (!Array.isArray(b.effects) || !b.effects.length) out.push(`${b.id}: no effects`);
+        for (const e of b.effects ?? []) {
+          if (e.kind === 'stat') {
+            if (!BOON_STATS.includes(e.stat)) out.push(`${b.id}: unknown stat ${String(e.stat)}`);
+            num(e.add, `${b.id} ${e.stat}`);
+          } else if (e.kind === 'lightning') {
+            for (const k of ['every', 'damage', 'arcs', 'arcDamage', 'arcRange'] as const) num(e[k], `${b.id} lightning ${k}`);
+            if (!(e.every > 0.05)) out.push(`${b.id}: lightning needs a gap above 0.05s`);
+          } else if (e.kind === 'perk') {
+            if (!known.has(e.perk)) out.push(`${b.id}: grants unknown perk ${e.perk}`);
+            num(e.ranks, `${b.id} ${e.perk} ranks`);
+          } else out.push(`${b.id}: unknown effect`);
+        }
+      }
+    }
   }
   return out;
+}
+
+/** True when following `id`'s requirements leads back to it. */
+export function cycles(perks: PerkDef[], id: string): boolean {
+  const byId = new Map(perks.map((p) => [p.id, p]));
+  const seen = new Set<string>();
+  const walk = (pid: string): boolean => {
+    for (const [req] of byId.get(pid)?.req ?? []) {
+      if (req === id) return true;
+      if (seen.has(req)) continue;
+      seen.add(req);
+      if (walk(req)) return true;
+    }
+    return false;
+  };
+  return walk(id);
+}
+
+/** A boss bonus effect as a card line, e.g. "+50% damage". */
+export function boonLine(e: BoonEffect, perkName: (id: string) => string = (id) => id): string {
+  const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
+  if (e.kind === 'stat') {
+    const label: Record<BoonStat, string> = {
+      damage: 'damage', rate: 'fire rate', speed: 'move speed', range: 'range', reload: 'faster reload', crit: 'crit chance',
+      magnet: 'pickup reach', xp: 'xp', hearts: 'max heart', pierce: 'pierce', pellets: 'bullet per shot',
+    };
+    if (BOON_UNITS.includes(e.stat)) {
+      const one = e.add === 1;
+      const unit = e.stat === 'hearts' ? (one ? 'max heart' : 'max hearts') : e.stat === 'pellets' ? (one ? 'bullet per shot' : 'bullets per shot') : 'pierce';
+      return `+${e.add} ${unit}`;
+    }
+    return `+${pct(e.add)} ${label[e.stat]}`;
+  }
+  if (e.kind === 'lightning') {
+    const arc = e.arcs > 0 ? `, arcing to ${e.arcs} nearby for ${pct(e.arcDamage)}` : '';
+    return `Lightning strikes every ${e.every}s for ${pct(e.damage)} damage${arc}`;
+  }
+  return `Gain ${perkName(e.perk)}${e.ranks > 1 ? ` ×${e.ranks}` : ''}`;
 }
 
 /** Replace a definition file in memory, if it passes the checks. */

@@ -264,3 +264,33 @@ export function tick(): void {
   osc.start(now);
   osc.stop(now + 0.08);
 }
+
+/** A lightning crack: a bright snap of noise with a short low rumble. */
+let lastZap = -9;
+export function zap(near = 1): void {
+  if (!ready() || !noise || near <= 0.05) return;
+  const ac = ctx!;
+  const now = ac.currentTime;
+  if (now - lastZap < 0.08) return;
+  lastZap = now;
+  const src = ac.createBufferSource();
+  src.buffer = noise;
+  const hp = ac.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 1800;
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.5 * Math.min(1, near), now);
+  env.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+  src.connect(hp).connect(env).connect(sfxBus!);
+  src.start(now, Math.random() * 0.5, 0.2);
+  const osc = ac.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(90, now);
+  osc.frequency.exponentialRampToValueAtTime(40, now + 0.25);
+  const oenv = ac.createGain();
+  oenv.gain.setValueAtTime(0.18 * Math.min(1, near), now);
+  oenv.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+  osc.connect(oenv).connect(sfxBus!);
+  osc.start(now);
+  osc.stop(now + 0.3);
+}

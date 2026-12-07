@@ -4,7 +4,8 @@
 import { armory, gearOf, gunStats } from './armory';
 import { checkDefs, DEFAULTS, defs, GUN_STAT_KEYS, perkText, saveDefs, setDefs, type DefName, type Defs, type GunDef, type GunStats, type PerkDef, type ZombieDef } from './defs';
 import { perkIcons } from './icons';
-import { pathTo, renderTree } from './perkTree';
+import { newBoon, renderBoonPage, renderTreePage, shapeNotes, type PerkPageCtx } from './perkEditor';
+import { check, colorInput, field, grid, numInput, section, select, smallBtn, textInput, uniqueId } from './formKit';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -41,102 +42,6 @@ const ZOMBIE_FIELDS: [keyof ZombieDef, string, string][] = [
   ['xp', 'Xp gem', 'Xp its gem is worth'],
   ['bounty', 'Bounty', 'Cash a kill pays'],
 ];
-
-type Field = HTMLElement;
-
-function field(label: string, input: HTMLElement, hint = ''): Field {
-  const wrap = document.createElement('label');
-  wrap.className = 'ge-field';
-  const l = document.createElement('span');
-  l.className = 'ge-label';
-  l.textContent = label;
-  wrap.append(l, input);
-  if (hint) {
-    const h = document.createElement('small');
-    h.textContent = hint;
-    wrap.append(h);
-  }
-  return wrap;
-}
-
-function numInput(value: number, set: (v: number) => void, step = 'any'): HTMLInputElement {
-  const el = document.createElement('input');
-  el.type = 'number';
-  el.step = step;
-  el.value = String(value);
-  el.addEventListener('input', () => {
-    const v = Number(el.value);
-    if (el.value !== '' && Number.isFinite(v)) set(v);
-  });
-  return el;
-}
-
-function textInput(value: string, set: (v: string) => void, multi = false): HTMLInputElement | HTMLTextAreaElement {
-  const el = document.createElement(multi ? 'textarea' : 'input');
-  el.value = value;
-  el.addEventListener('input', () => set(el.value));
-  return el;
-}
-
-function colorInput(value: string, set: (v: string) => void): HTMLInputElement {
-  const el = document.createElement('input');
-  el.type = 'color';
-  el.value = /^#[0-9a-f]{6}$/i.test(value) ? value : '#888888';
-  el.addEventListener('input', () => set(el.value));
-  return el;
-}
-
-function select(options: [string, string][], value: string, set: (v: string) => void): HTMLSelectElement {
-  const el = document.createElement('select');
-  for (const [v, label] of options) {
-    const o = document.createElement('option');
-    o.value = v;
-    o.textContent = label;
-    el.append(o);
-  }
-  el.value = value;
-  el.addEventListener('change', () => set(el.value));
-  return el;
-}
-
-function check(value: boolean, set: (v: boolean) => void): HTMLInputElement {
-  const el = document.createElement('input');
-  el.type = 'checkbox';
-  el.checked = value;
-  el.addEventListener('change', () => set(el.checked));
-  return el;
-}
-
-function section(title: string, ...fields: HTMLElement[]): HTMLElement {
-  const s = document.createElement('fieldset');
-  s.className = 'ge-section';
-  const legend = document.createElement('legend');
-  legend.textContent = title;
-  s.append(legend, ...fields);
-  return s;
-}
-
-function grid(...fields: HTMLElement[]): HTMLElement {
-  const g = document.createElement('div');
-  g.className = 'ge-grid';
-  g.append(...fields);
-  return g;
-}
-
-function smallBtn(label: string, onClick: () => void, cls = ''): HTMLButtonElement {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = `btn ge-small ${cls}`.trim();
-  b.textContent = label;
-  b.addEventListener('click', onClick);
-  return b;
-}
-
-function uniqueId(base: string, taken: string[]): string {
-  let id = base;
-  for (let i = 2; taken.includes(id); i++) id = `${base}${i}`;
-  return id;
-}
 
 export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {}): { open: () => void } {
   const root = document.createElement('div');
@@ -296,31 +201,23 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
       for (const k of d.kinds) listEl.append(listItem(k.id, k.name, `${k.hp} hp · ${k.speed} speed`, k.color));
     } else {
       const d = draft('perks');
-      if (!picked.perks) picked.perks = d.perks[0]?.id ?? '@branches';
+      if (!picked.perks) picked.perks = d.branches[0] ? `@tree:${d.branches[0].id}` : '@branches';
+      const branchOf = picked.perks.startsWith('@tree:') ? picked.perks.slice(6) : d.perks.find((p) => p.id === picked.perks)?.branch;
       listEl.append(listItem('@branches', 'Branches & offers', 'Names, colours, choices per level-up'));
+      const head = (text: string) => Object.assign(document.createElement('h4'), { className: 'ge-list-head', textContent: text });
+      listEl.append(head('Perk trees'));
       for (const b of d.branches) {
-        const h = document.createElement('div');
-        h.className = 'ge-group';
-        h.style.setProperty('--c', b.color);
-        h.textContent = b.name;
-        listEl.append(h);
-        for (const p of d.perks.filter((x) => x.branch === b.id).sort((x, y) => x.tier - y.tier)) {
-          listEl.append(listItem(p.id, p.name, `tier ${p.tier}${p.trunk ? ' · trunk' : p.capstone ? ' · capstone' : ''}`, b.color));
-        }
+        const n = d.perks.filter((p) => p.branch === b.id).length;
+        const item = listItem(`@tree:${b.id}`, b.hidden ? `${b.name} (hidden)` : b.name, b.hidden ? `${n} boss-bonus perks` : `${n} perks${shapeNotes(d, b.id).length ? ' · not a diamond' : ''}`, b.color);
+        item.classList.toggle('on', branchOf === b.id && !picked.perks.startsWith('@boon:'));
+        listEl.append(item);
       }
-      listEl.append(smallBtn('+ New perk', () => {
-        const perk: PerkDef = {
-          id: uniqueId('perk', d.perks.map((p) => p.id)),
-          name: 'New perk',
-          branch: d.perks.find((p) => p.id === picked.perks)?.branch ?? d.branches[0]?.id ?? 'fire',
-          tier: 1,
-          icon: 'bolt',
-          max: 1,
-          desc: 'Describe it here',
-          values: {},
-        };
-        d.perks.push(perk);
-        picked.perks = perk.id;
+      listEl.append(head('Boss bonuses'));
+      for (const b of d.boons) listEl.append(listItem(`@boon:${b.id}`, b.name, b.effects.map((e) => (e.kind === 'stat' ? e.stat : e.kind === 'perk' ? e.perk : 'lightning')).join(' · '), '#ff5a3c'));
+      listEl.append(smallBtn('+ New boss bonus', () => {
+        const boon = newBoon(d);
+        d.boons.push(boon);
+        picked.perks = `@boon:${boon.id}`;
         touched(true);
         renderForm();
       }));
@@ -496,6 +393,7 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
           field('Id', Object.assign(document.createElement('input'), { value: b.id, disabled: true })),
           field('Name', textInput(b.name, (v) => { b.name = v; touched(true); })),
           field('Colour', colorInput(b.color, (v) => { b.color = v; touched(true); })),
+          field('Hidden', check(!!b.hidden, (v) => { if (v) b.hidden = true; else delete b.hidden; touched(true); }), 'Never offered; for boss-bonus perks'),
         ),
       );
       formEl.append(
@@ -504,140 +402,22 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
       );
       return;
     }
-    const perk = d.perks.find((p) => p.id === picked.perks);
-    if (!perk) return;
-    const branch = d.branches.find((b) => b.id === perk.branch);
-    const descOut = document.createElement('div');
-    descOut.className = 'ge-preview';
-    const showDesc = () => {
-      descOut.textContent = `Card text: ${perkText(perk)}`;
-    };
-    showDesc();
-
-    // Values the effect reads.
-    const values = document.createElement('div');
-    values.className = 'ge-rows';
-    const renderValues = () => {
-      values.replaceChildren();
-      for (const key of Object.keys(perk.values)) {
-        const row = document.createElement('div');
-        row.className = 'ge-row';
-        const name = document.createElement('code');
-        name.textContent = key;
-        row.append(
-          name,
-          numInput(perk.values[key]!, (v) => { perk.values[key] = v; showDesc(); touched(); }),
-          smallBtn('×', () => { delete perk.values[key]; renderValues(); showDesc(); touched(); }, 'ghost'),
-        );
-        values.append(row);
-      }
-      const add = smallBtn('+ Value', () => {
-        const key = window.prompt('Value name (letters only). The game code must read it to have an effect.');
-        if (!key || !/^\w+$/.test(key)) return;
-        perk.values[key] = 0;
-        renderValues();
-        touched();
-      }, 'ghost');
-      values.append(add);
-    };
-    renderValues();
-
-    // Requirements.
-    const reqs = document.createElement('div');
-    reqs.className = 'ge-rows';
-    const renderReqs = () => {
-      reqs.replaceChildren();
-      perk.req ??= [];
-      perk.req.forEach((r, i) => {
-        const row = document.createElement('div');
-        row.className = 'ge-row';
-        row.append(
-          select(d.perks.filter((p) => p.id !== perk.id).map((p) => [p.id, `${p.name} (${d.branches.find((b) => b.id === p.branch)?.name ?? p.branch})`]), r[0], (v) => { r[0] = v; touched(); renderPreviewTree(); }),
-          numInput(r[1], (v) => { r[1] = Math.max(1, Math.round(v)); touched(); }, '1'),
-          smallBtn('×', () => { perk.req!.splice(i, 1); renderReqs(); touched(); renderPreviewTree(); }, 'ghost'),
-        );
-        reqs.append(row);
-      });
-      reqs.append(smallBtn('+ Requirement', () => {
-        const other = d.perks.find((p) => p.id !== perk.id);
-        if (!other) return;
-        perk.req!.push([other.id, 1]);
-        renderReqs();
-        touched();
-        renderPreviewTree();
-      }, 'ghost'));
-    };
-    renderReqs();
-
-    // Icon picker.
-    const icons = document.createElement('div');
-    icons.className = 'ge-icons';
-    for (const [name, svg] of Object.entries(perkIcons)) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.title = name;
-      b.innerHTML = svg;
-      b.classList.toggle('on', perk.icon === name);
-      b.addEventListener('click', () => {
-        perk.icon = name;
-        icons.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-        touched();
-        renderPreviewTree();
-      });
-      icons.append(b);
-    }
-
-    // The branch, live from the draft.
-    const tree = document.createElement('div');
-    const renderPreviewTree = () => {
-      renderTree(tree, perk.branch, {
-        list: d.perks,
-        color: d.branches.find((b) => b.id === perk.branch)?.color,
-        focus: perk.id,
-        path: pathTo(perk.id, d.perks),
-        onPick: (p) => {
-          picked.perks = p.id;
-          renderList();
-          renderForm();
-        },
-      });
-    };
-
-    formEl.append(
-      section(
-        'Perk',
-        grid(
-          field('Id', textInput(perk.id, (v) => {
-            for (const p of d.perks) for (const r of p.req ?? []) if (r[0] === perk.id) r[0] = v;
-            perk.id = v;
-            picked.perks = v;
-            touched(true);
-          }), 'The game code finds effects by id'),
-          field('Name', textInput(perk.name, (v) => { perk.name = v; touched(true); })),
-          field('Branch', select(d.branches.map((b) => [b.id, b.name]), perk.branch, (v) => { perk.branch = v; touched(true); renderForm(); })),
-          field('Tier', numInput(perk.tier, (v) => { perk.tier = Math.max(1, Math.round(v)); touched(true); renderPreviewTree(); }, '1'), 'Row in the tree'),
-          field('Max ranks', numInput(perk.max, (v) => { perk.max = Math.max(0, Math.round(v)); touched(); }, '1'), '0 = no cap'),
-          field('Player level', numInput(perk.level ?? 0, (v) => { if (v > 0) perk.level = Math.round(v); else delete perk.level; touched(); }, '1'), 'Needed before it is offered; 0 = any'),
-          field('Capstone', check(!!perk.capstone, (v) => { if (v) perk.capstone = true; else delete perk.capstone; touched(true); renderPreviewTree(); })),
-          field('Trunk', check(!!perk.trunk, (v) => { if (v) perk.trunk = true; else delete perk.trunk; touched(true); renderPreviewTree(); }), 'Never offered at level-ups; only a relic from an elite or boss grants it'),
-        ),
-        field('Description', textInput(perk.desc, (v) => { perk.desc = v; showDesc(); touched(); }, true), '{name} shows a value, {name%} shows it as a percent'),
-        descOut,
-      ),
-      section('Values', Object.assign(document.createElement('p'), { className: 'ge-note', textContent: 'Numbers the effect uses. Changing them changes the game; new names do nothing until code reads them.' }), values),
-      section('Requirements', reqs),
-      section('Icon', icons),
-      section(`${branch?.name ?? perk.branch} branch`, tree),
-      section('', smallBtn('Delete this perk', () => {
-        if (!window.confirm(`Delete ${perk.name}? Perks that need it lose that requirement.`)) return;
-        for (const p of d.perks) if (p.req) p.req = p.req.filter((r) => r[0] !== perk.id);
-        d.perks.splice(d.perks.indexOf(perk), 1);
-        picked.perks = d.perks[0]?.id ?? '@branches';
-        touched(true);
+    const ctx: PerkPageCtx = {
+      d,
+      touched,
+      go: (key) => {
+        picked.perks = key;
+        renderList();
         renderForm();
-      }, 'danger')),
-    );
-    renderPreviewTree();
+      },
+    };
+    if (picked.perks.startsWith('@boon:')) {
+      renderBoonPage(formEl, ctx, picked.perks.slice(6));
+      return;
+    }
+    const branch = picked.perks.startsWith('@tree:') ? picked.perks.slice(6) : d.perks.find((p) => p.id === picked.perks)?.branch;
+    if (!branch) return;
+    renderTreePage(formEl, ctx, branch, picked.perks);
   };
 
   const renderForm = () => {

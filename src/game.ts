@@ -1,12 +1,12 @@
 import { armory, bounty, clearBonus, gearOf, gunStats, moduleDrops, saveArmory, type GunId, type GunStats } from './armory';
 import { attackMul, bankXp, FEAT_VALUES, hasFeat, saveSurvivor, survivor } from './survivor';
-import { defs, type ZombieDef } from './defs';
+import { defs, type BoonDef, type BoonEffect, type ZombieDef } from './defs';
 import { catalog, charUrl, muzzleAt, loadImage, packUrl, pieceId, pieceUrl, useTileset } from './catalog';
 import { gridToWorld, groundDist, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
 import { emptyIndex, fits, groundAt, inHazard, indexMap, inWater, objectId, type MapIndex } from './mapdata';
 import { FlowField } from './pathfind';
 import * as sfx from './sound';
-import { offerSize, pv, rollOffer, trunkOffer, type Perk, type Ranks } from './perks';
+import { offerSize, PERK, pv, rollBoons, rollOffer, trunkOffer, type Perk, type Ranks } from './perks';
 import type { Camera, TownMap } from './types';
 import { loadZoom, saveZoom } from './zoom';
 import { settings } from './settings';
@@ -106,6 +106,8 @@ const BURST_EVERY = 20;
 const TRICKLE_CAP = 60;
 /** Every gem is worth this much more xp, so the player levels fast enough to keep up. */
 const GEM_XP = 1.6;
+/** Seconds a lightning bolt stays drawn. */
+export const BOLT_LIFE = 0.22;
 /** Seconds between boss summons. */
 const SUMMON_EVERY = 5;
 /**
@@ -187,8 +189,10 @@ export interface Gem extends Actor {
 
 export interface Pickup extends Actor {
   heal: number;
-  /** A relic from an elite or boss: it unlocks a trunk perk. */
+  /** A relic from an elite: it unlocks a trunk perk. */
   relic?: boolean;
+  /** The boss's trophy: picking it up offers three boss bonuses. */
+  boon?: boolean;
   taken?: boolean;
 }
 
@@ -202,6 +206,12 @@ export interface FxBurst {
   /** Size of a strip effect, and how far above the ground it bursts, in world units. */
   scale?: number;
   lift?: number;
+}
+
+/** A lightning strike: from the sky onto the first point, then arcing through the rest. */
+export interface Bolt {
+  pts: Actor[];
+  t0: number;
 }
 
 /** An expanding ground ring: explosions, frost pulses, second wind. */
@@ -348,6 +358,16 @@ export class Game {
   private pausedMs = 0;
   offer: Perk[] | null = null;
   offerId = 0;
+  /** Boss bonuses on offer after the boss's trophy is picked up. */
+  boonOffer: BoonDef[] | null = null;
+  /** Boss bonuses taken this run. */
+  boons: BoonDef[] = [];
+  /** Lightning from boss bonuses, each with its own timer. */
+  storms: { e: Extract<BoonEffect, { kind: 'lightning' }>; cd: number }[] = [];
+  bolts: Bolt[] = [];
+  /** Extra xp share and reload speed from boss bonuses. */
+  xpBoost = 0;
+  reloadBoost = 0;
   levelId = 'town';
   picking = false;
   preferredZoom = loadZoom();
@@ -508,7 +528,7 @@ export class Game {
 
   /** Whether the run can be paused now: playing, with no menu up. */
   get canPause(): boolean {
-    return !this.picking && !this.editing && !this.offer && !this.over && !this.cleared;
+    return !this.picking && !this.editing && !this.offer && !this.boonOffer && !this.over && !this.cleared;
   }
 
   setPaused(on: boolean): void {
@@ -531,9 +551,10 @@ export class Game {
     const maxCorpses = settings.bodies ? MAX_CORPSES : FEW_CORPSES;
     if (this.corpses.length > maxCorpses) this.corpses.splice(0, this.corpses.length - maxCorpses);
     this.rings = this.rings.filter((r) => now - r.t0 < r.life * 1000);
+    this.bolts = this.bolts.filter((b) => now - b.t0 < BOLT_LIFE * 1000);
 
     this.saveCash(this.over || this.cleared || this.picking);
-    if (this.editing || this.offer || this.over || this.cleared || this.picking) {
+    if (this.editing || this.offer || this.boonOffer || this.over || this.cleared || this.picking) {
       this.moving = false;
       this.aim = null;
       this.lookAt = null;
@@ -635,6 +656,12 @@ export class Game {
     this.zombies = this.zombies.filter((z) => z.hp > 0);
   }
 
+  /** Dev: offer boss bonuses, as if the boss's trophy was picked up. */
+  giveBoon(): void {
+    if (this.over) return;
+    this.openBoons();
+  }
+
   /** Dev: hand the player a relic, as if an elite dropped it. */
   giveRelic(): void {
     if (this.over) return;
@@ -643,7 +670,7 @@ export class Game {
   }
 
   levelUpNow(): void {
-    if (this.offer || this.over) return;
+    if (this.offer || this.boonOffer || this.over) return;
     this.gainXp(this.xpNext - this.xp);
   }
 
@@ -767,7 +794,7 @@ export class Game {
     this.dashCd = Math.max(0, this.dashCd - dt);
     const wantDash = input.dash;
     input.dash = false;
-    if (wantDash && this.rank('dash') && this.dashCd <= 0 && this.dashT <= 0) {
+    if (wantDash && this.canDash && this.dashCd <= 0 && this.dashT <= 0) {
       this.dashT = 0.16;
       this.dashCd = this.rank('phantom') ? pv('phantom', 'cd') : this.rank('dash') >= 2 ? pv('dash', 'cd2') : pv('dash', 'cd');
       if (this.rank('phantom')) this.phaseT = 0.16 + pv('phantom', 'time');
@@ -1033,7 +1060,7 @@ export class Game {
 
   /** Seconds a reload takes, with Speed loader. */
   get reloadTime(): number {
-    return this.gs.reload * Math.max(0.2, 1 - pv('reload', 'faster') * this.rank('reload') - (hasFeat('hands') ? FEAT_VALUES.hands.faster : 0));
+    return (this.gs.reload * Math.max(0.2, 1 - pv('reload', 'faster') * this.rank('reload') - (hasFeat('hands') ? FEAT_VALUES.hands.faster : 0))) / (1 + this.reloadBoost);
   }
 
   private startReload(): void {
@@ -1168,6 +1195,14 @@ export class Game {
       }
     }
 
+    for (const st of this.storms) {
+      st.cd -= dt;
+      if (st.cd <= 0) {
+        st.cd = Math.max(0.05, st.e.every);
+        this.strike(st.e);
+      }
+    }
+
     if (this.rank('sentry')) {
       this.sentryCd -= dt;
       if (this.sentryCd <= 0) {
@@ -1205,6 +1240,34 @@ export class Game {
         }
       }
     }
+  }
+
+  /** One lightning strike: a random zombie in range, then arcs to the nearest ones beside it. */
+  private strike(e: Extract<BoonEffect, { kind: 'lightning' }>): void {
+    const R = this.range;
+    const near = this.zombies.filter((z) => z.hp > 0 && groundDist(z.gx, z.gy, this.player.gx, this.player.gy) < R);
+    if (!near.length) return;
+    let z = near[Math.floor(Math.random() * near.length)]!;
+    const base = this.bulletDamage * this.gs.damage;
+    const hit: Zombie[] = [z];
+    const pts: Actor[] = [{ gx: z.gx, gy: z.gy }];
+    this.damage(z, base * e.damage);
+    for (let i = 0; i < Math.round(e.arcs); i++) {
+      const next = this.nearest(z, e.arcRange * U, hit);
+      if (!next) break;
+      hit.push(next);
+      pts.push({ gx: next.gx, gy: next.gy });
+      this.damage(next, base * e.arcDamage);
+      z = next;
+    }
+    this.bolts.push({ pts, t0: this.clock() });
+    this.ring(pts[0]!, 40, '#bfe6ff', 0.25);
+    sfx.zap(this.near(pts[0]!));
+  }
+
+  /** Dash is on with the Dash perk, or with Phantom (its elite perk). */
+  get canDash(): boolean {
+    return this.rank('dash') > 0 || this.rank('phantom') > 0;
   }
 
   /** Buzzsaw blade positions around the player. */
@@ -1350,7 +1413,9 @@ export class Game {
     this.gems.push({ gx: z.gx, gy: z.gy, value: z.executed ? value * 2 : value, gold: value >= 15 });
     if (z.kind === 'elite' || z.kind === 'boss') {
       this.pickups.push({ gx: z.gx - 0.3, gy: z.gy + 0.2, heal: 1 });
-      this.pickups.push({ gx: z.gx + 0.3, gy: z.gy - 0.2, heal: 0, relic: true });
+      // Elites drop a relic for a trunk perk; the boss drops its trophy, for a boss bonus.
+      if (z.kind === 'elite') this.pickups.push({ gx: z.gx + 0.3, gy: z.gy - 0.2, heal: 0, relic: true });
+      else this.pickups.push({ gx: z.gx + 0.3, gy: z.gy - 0.2, heal: 0, boon: true });
       this.ring(z, z.kind === 'boss' ? 320 : 160, '#ffcc2e', 0.6);
       this.shake = z.kind === 'boss' ? 14 : 9;
     }
@@ -1376,7 +1441,7 @@ export class Game {
   }
 
   private updateDrops(dt: number): void {
-    const xpMul = GEM_XP * (1 + pv('xp', 'more') * this.rank('xp') + pv('midas', 'more') * this.rank('midas')) * this.dev.xpMul * (hasFeat('veteran') ? FEAT_VALUES.veteran.xp : 1);
+    const xpMul = GEM_XP * (1 + pv('xp', 'more') * this.rank('xp') + pv('midas', 'more') * this.rank('midas') + this.xpBoost) * this.dev.xpMul * (hasFeat('veteran') ? FEAT_VALUES.veteran.xp : 1);
     this.gems = this.gems.filter((g) => {
       const d = screenDist(g.gx, g.gy, this.player.gx, this.player.gy);
       if (d < this.pickup) {
@@ -1399,6 +1464,11 @@ export class Game {
     for (const p of this.pickups) {
       if (screenDist(p.gx, p.gy, this.player.gx, this.player.gy) >= 30 * U) continue;
       p.taken = true;
+      if (p.boon) {
+        this.ring(p, 200, '#ff5a3c', 0.6);
+        this.openBoons();
+        continue;
+      }
       if (p.relic) {
         this.relics += 1;
         this.ring(p, 140, '#ffcc2e', 0.5);
@@ -1413,7 +1483,7 @@ export class Game {
 
   /** Spend a held relic on a trunk perk, if one is in reach (its branch's capstone taken). */
   private openRelic(): void {
-    if (this.offer || this.over || this.relics <= 0) return;
+    if (this.offer || this.boonOffer || this.over || this.relics <= 0) return;
     const trunks = trunkOffer(this.ranks, this.level);
     if (!trunks.length) return;
     this.offer = trunks;
@@ -1434,7 +1504,7 @@ export class Game {
       this.xpBanked += value;
       this.cashDirty = true;
     }
-    if (this.xp >= this.xpNext && !this.offer) {
+    if (this.xp >= this.xpNext && !this.offer && !this.boonOffer) {
       this.xp -= this.xpNext;
       this.level += 1;
       this.xpNext = 4 + this.level * 3;
@@ -1539,6 +1609,12 @@ export class Game {
     this.windT = 0;
     this.phaseT = 0;
     this.relics = 0;
+    this.boonOffer = null;
+    this.boons = [];
+    this.storms = [];
+    this.bolts = [];
+    this.xpBoost = 0;
+    this.reloadBoost = 0;
     this.offerKind = 'level';
     this.over = false;
     this.offer = null;
@@ -1617,6 +1693,55 @@ export class Game {
     this.offerKind = 'level';
     this.openRelic();
     if (!this.offer) this.gainXp(0);
+  }
+
+  private openBoons(): void {
+    if (this.over) return;
+    const list = rollBoons(3);
+    if (!list.length) return;
+    this.boonOffer = list;
+    this.offerId += 1;
+  }
+
+  /** Take a boss bonus from the offer. */
+  chooseBoon(boon: BoonDef): void {
+    if (!this.boonOffer?.includes(boon)) return;
+    this.boonOffer = null;
+    this.boons.push(boon);
+    for (const e of boon.effects) this.applyBoon(e);
+    this.openRelic();
+    if (!this.offer) this.gainXp(0);
+  }
+
+  private applyBoon(e: BoonEffect): void {
+    if (e.kind === 'lightning') {
+      this.storms.push({ e, cd: 0.3 });
+      return;
+    }
+    if (e.kind === 'perk') {
+      const perk = PERK[e.perk];
+      if (!perk) return;
+      for (let i = 0; i < Math.round(e.ranks) && this.rank(perk.id) < perk.max; i++) {
+        this.ranks[perk.id] = this.rank(perk.id) + 1;
+        this.applyPerk(perk.id);
+      }
+      return;
+    }
+    const k = 1 + e.add;
+    const n = Math.round(e.add);
+    switch (e.stat) {
+      case 'damage': this.bulletDamage *= k; break;
+      case 'rate': this.fireInterval /= Math.max(0.05, k); break;
+      case 'speed': this.speed *= k; break;
+      case 'range': this.range *= k; break;
+      case 'reload': this.reloadBoost += e.add; break;
+      case 'crit': this.gs.crit += e.add; break;
+      case 'magnet': this.magnet *= k; this.pickup *= Math.sqrt(k); break;
+      case 'xp': this.xpBoost += e.add; break;
+      case 'hearts': this.maxHp += n; this.heal(n); break;
+      case 'pierce': this.gs.pierce += n; break;
+      case 'pellets': this.shots += n; break;
+    }
   }
 
   /** Perks that change a stat directly; the rest are read from `ranks` where they act. */

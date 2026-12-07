@@ -59,9 +59,12 @@ export function renderTree(host: HTMLElement, branchId: string, opts: TreeOpts =
   const list = ((opts.list ?? PERKS) as Perk[]).filter((p) => p.branch === branchId);
   if (!list.length) return;
   const tiers = [...new Set(list.map((p) => p.tier))].sort((a, b) => a - b);
+  // Placed by the perk editor when every perk has a spot; laid out by tier otherwise.
+  const placed = list.every((p) => p.at);
+  const rows = placed ? Math.max(...list.map((p) => p.at![1])) + 1 : tiers.length;
   // Each row needs room for a (rotated, possibly scaled) gem plus its pips.
-  host.style.minHeight = `${treeHeight(tiers.length)}em`;
-  const pos = layout(list, tiers);
+  host.style.minHeight = `${treeHeight(rows)}em`;
+  const pos = placed ? placedLayout(list, rows) : layout(list, tiers);
   const rowY = [...new Set([...pos.values()].map((p) => p.y))].sort((a, b) => a - b);
 
   const svgNs = 'http://www.w3.org/2000/svg';
@@ -74,8 +77,10 @@ export function renderTree(host: HTMLElement, branchId: string, opts: TreeOpts =
       const from = pos.get(req);
       if (!from) continue;
       const line = document.createElementNS(svgNs, 'path');
-      line.setAttribute('d', edgePath(from, to, rowY, pos));
+      line.setAttribute('d', placed ? `M${from.x} ${from.y} L${to.x} ${to.y}` : edgePath(from, to, rowY, pos));
       line.setAttribute('vector-effect', 'non-scaling-stroke');
+      // Either-or requirements are dashed.
+      if (p.any && (p.req?.length ?? 0) > 1) line.classList.add('any');
       if (opts.path?.has(p.id) && opts.path.has(req)) line.classList.add('lit');
       if ((opts.ranks?.[req] ?? 0) > 0) line.classList.add('done');
       svg.append(line);
@@ -130,6 +135,12 @@ const ROW = 4.3;
 const TOP = 2;
 const BOTTOM = 3.5;
 const treeHeight = (rows: number) => TOP + (rows - 1) * ROW + BOTTOM;
+
+/** Positions the perk editor stored: x as % across, y as a row from the top. */
+function placedLayout(list: Perk[], rows: number): Map<string, Pt> {
+  const h = treeHeight(rows);
+  return new Map(list.map((p) => [p.id, { x: Math.min(94, Math.max(6, p.at![0])), y: ((TOP + p.at![1] * ROW) / h) * 100 }]));
+}
 
 function layout(list: Perk[], tiers: number[]): Map<string, Pt> {
   const pos = new Map<string, Pt>();
