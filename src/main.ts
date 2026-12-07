@@ -16,8 +16,15 @@ import { icon, perkIcons } from './icons';
 import { levelUpScreen } from './levelUp';
 import { drawWorld, type DrawOpts } from './render';
 import { onAppEvents } from './native';
-import { detectServer, platform } from './platform';
-import { isMuted, setMuted, suspendAudio, unlockAudio } from './sound';
+import { detectServer, DEV_TOOLS, platform } from './platform';
+import { isMuted, setMuted, suspendAudio, tick as uiTick, unlockAudio } from './sound';
+import { setMusic } from './music';
+import { onSettings, settings } from './settings';
+import { mountSettings } from './settingsPanel';
+import { makeSheet, mountStageSelect } from './menu';
+import { MILESTONES, noteSurvived } from './progress';
+import { fmt } from './armoryPanel';
+import { xpCost, MAX_LEVEL } from './survivor';
 import { mountTouchControls } from './touch';
 import '@fontsource/creepster/400.css';
 import '@fontsource/barlow-condensed/500.css';
@@ -140,33 +147,50 @@ picker.id = 'picker';
 picker.hidden = true;
 picker.innerHTML = `
   <div class="fog"></div>
-  <div class="picker-inner">
-    <header class="hero">
-      <div class="logo">Zombie<span>Town</span></div>
-      <p class="tagline">Pick your ground. Hold the line.</p>
-      <div class="hero-btns">
-        <button type="button" class="btn ghost map-open">${perkIcons.tree}<span>Upgrade map</span></button>
-        <button type="button" class="btn ghost ge-open">${icon.edit}<span>Game editor</span></button>
-      </div>
+  <div class="menu">
+    <header class="menu-top">
+      <button type="button" class="dev-open" hidden>${icon.wrench}<span>Dev</span></button>
+      <div class="wallet"></div>
     </header>
-    <section class="panel" id="survivor"></section>
-    <section class="panel" id="armory"></section>
-    <section class="panel">
-      <h3>Levels</h3>
-      <div class="level-list"></div>
-    </section>
-    <form class="panel">
-      <h3>${icon.plus} New level</h3>
-      <input type="hidden" name="kind" value="town" />
-      <div class="kinds sets" role="radiogroup" aria-label="Setting"></div>
-      <div class="kinds types" role="radiogroup" aria-label="Map type"></div>
-      <div class="create-row">
-        <input name="level" placeholder="Name it…" maxlength="40" autocomplete="off" />
-        <button type="submit" class="btn primary">Create</button>
-      </div>
+    <div class="menu-logo"><div class="logo">Zombie<span>Town</span></div></div>
+    <section class="stage-host"></section>
+    <div class="menu-play">
+      <button type="button" class="btn primary play-btn">${icon.play}<span>Play</span></button>
       <p class="err" role="alert"></p>
-    </form>
+    </div>
+    <nav class="menu-nav">
+      <button type="button" data-open="survivor">${perkIcons.survivor}<span>Character</span></button>
+      <button type="button" data-open="armory">${icon.gun}<span>Armory</span></button>
+      <button type="button" data-open="settings">${icon.gear}<span>Settings</span></button>
+    </nav>
   </div>`;
+// Everything for building the game, behind the one Dev button (DEV_TOOLS in platform.ts).
+const devSheet = makeSheet('dev', 'Developer', icon.wrench);
+devSheet.body.innerHTML = `
+  <div class="dev-tools">
+    <button type="button" class="btn ghost ge-open">${icon.edit}<span>Game editor</span></button>
+  </div>
+  <section class="panel">
+    <h3>Levels</h3>
+    <div class="level-list"></div>
+  </section>
+  <form class="panel new-level">
+    <h3>${icon.plus} New level</h3>
+    <input type="hidden" name="kind" value="town" />
+    <div class="kinds sets" role="radiogroup" aria-label="Setting"></div>
+    <div class="kinds types" role="radiogroup" aria-label="Map type"></div>
+    <div class="create-row">
+      <input name="level" placeholder="Name it…" maxlength="40" autocomplete="off" />
+      <button type="submit" class="btn primary">Create</button>
+    </div>
+  </form>
+  <p class="err dev-err" role="alert"></p>`;
+const survivorSheet = makeSheet('survivor', 'Character', perkIcons.survivor!, () => syncMenu());
+survivorSheet.body.innerHTML = '<section class="panel" id="survivor"></section>';
+const armorySheet = makeSheet('armory', 'Armory', icon.gun, () => syncMenu());
+armorySheet.body.innerHTML = '<section class="panel" id="armory"></section>';
+const settingsSheet = makeSheet('settings', 'Settings', icon.gear);
+picker.append(devSheet.el, survivorSheet.el, armorySheet.el, settingsSheet.el);
 hud.hidden = true;
 (hud.querySelector('.hud-btns') as HTMLElement).append(devBtn, pauseBtn, soundBtn, levelsBtn);
 (hud.querySelector('.hud-top') as HTMLElement).append(stats);
@@ -177,10 +201,41 @@ const showMap = (tab: MapTab) => openProgressMap(phone, tab, undefined, () => {
   survivorPanel.render();
 });
 const armoryPanel = mountArmory(picker.querySelector('#armory') as HTMLElement, { onMap: () => showMap('weapons') });
-const survivorPanel = mountSurvivor(picker.querySelector('#survivor') as HTMLElement, { onMap: () => showMap('survivor') });
-picker.querySelector('.map-open')?.addEventListener('click', () => showMap('survivor'));
+const survivorPanel = mountSurvivor(picker.querySelector('#survivor') as HTMLElement, { onMap: () => showMap('survivor'), onChange: () => syncMenu() });
+const settingsPanel = mountSettings(settingsSheet.body, () => syncSoundBtn());
 const gameEditor = mountGameEditor(document.body, () => armoryPanel.render());
 picker.querySelector('.ge-open')?.addEventListener('click', () => gameEditor.open());
+const sheets = { survivor: survivorSheet, armory: armorySheet, settings: settingsSheet };
+picker.querySelectorAll<HTMLButtonElement>('.menu-nav [data-open]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    uiTick();
+    const name = btn.dataset.open as keyof typeof sheets;
+    if (name === 'survivor') survivorPanel.render();
+    if (name === 'armory') armoryPanel.render();
+    if (name === 'settings') settingsPanel.render();
+    sheets[name].open();
+  });
+});
+const devOpen = picker.querySelector('.dev-open') as HTMLButtonElement;
+devOpen.hidden = !DEV_TOOLS;
+devOpen.addEventListener('click', () => devSheet.open());
+const stageSelect = mountStageSelect(picker.querySelector('.stage-host') as HTMLElement, {
+  onClaim: () => syncMenu(),
+  onPick: () => {
+    uiTick();
+    syncMenu();
+  },
+});
+
+/** The wallet, the Play button and the nav badges. */
+function syncMenu(): void {
+  const wallet = picker.querySelector('.wallet') as HTMLElement;
+  wallet.innerHTML = `<span class="cash" title="Cash">${perkIcons.coin}<b>${fmt(armory.cash)}</b></span><span class="mods" title="Weapon modules">${perkIcons.module}<b>${fmt(armory.modules)}</b></span><span class="xpb" title="Survivor xp">${perkIcons.gem}<b>${fmt(survivor.xp)}</b></span>`;
+  const canLevel = survivor.level < MAX_LEVEL && survivor.xp >= xpCost(survivor.level);
+  picker.querySelector('[data-open="survivor"]')?.classList.toggle('badge', canLevel);
+  const play = picker.querySelector('.play-btn') as HTMLButtonElement;
+  play.disabled = !stageSelect.selected();
+}
 
 // The canvas, not the frame: the desktop editor sidebar takes part of the frame.
 const view = (): View => {
@@ -189,7 +244,7 @@ const view = (): View => {
 };
 
 function resize({ w, h }: View): void {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = settings.sharp ? Math.min(2, window.devicePixelRatio || 1) : 1;
   const bw = Math.floor(w * dpr);
   const bh = Math.floor(h * dpr);
   if (canvas.width !== bw || canvas.height !== bh) {
@@ -213,10 +268,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('keydown', (ev) => {
-  if (ev.target instanceof Element && ev.target.closest('#dev, #game-editor')) return;
+  if (ev.target instanceof Element && ev.target.closest('#dev, #game-editor, #picker input')) return;
   // The editor's size box, sliders and type list take their own keys.
   if (ev.target instanceof Element && ev.target.matches(EDITOR_FIELDS)) return;
-  if (ev.code === 'Backquote' && game && !game.picking && !game.editing) {
+  if (DEV_TOOLS && ev.code === 'Backquote' && game && !game.picking && !game.editing) {
     dev.hidden = !dev.hidden;
     return;
   }
@@ -241,6 +296,7 @@ window.addEventListener('mousemove', (ev) => {
   input.y = ev.clientY;
 });
 window.addEventListener('resize', () => resize(view()));
+onSettings(() => resize(view()));
 
 devBtn.addEventListener('click', () => {
   dev.hidden = !dev.hidden;
@@ -281,6 +337,26 @@ const fmtTime = (secs: number): string => {
 };
 
 let shownStage = -1;
+let endSaved = false;
+
+const toast = document.createElement('div');
+toast.id = 'toast';
+phone.append(toast);
+
+/** Keep the level's best time, and say so when a run passes a reward milestone. */
+function trackSurvived(game: Game): void {
+  if (!game.levelId) return;
+  const ended = game.over || game.cleared;
+  if (ended && endSaved) return;
+  endSaved = ended;
+  const hit = noteSurvived(game.levelId, game.time, ended);
+  if (hit < 0) return;
+  toast.innerHTML = `${icon.gift}<span><small>Reward unlocked</small><b></b></span>`;
+  (toast.querySelector('b') as HTMLElement).textContent = `${MILESTONES[hit]!.label} · claim it on the menu`;
+  toast.classList.remove('on');
+  void toast.offsetWidth;
+  toast.classList.add('on');
+}
 let fps = 60;
 let statsAt = 0;
 
@@ -289,7 +365,7 @@ function syncStage(game: Game, view: View, dt: number): void {
   const chip = hud.querySelector("#stagechip") as HTMLElement;
   chip.dataset.type = st.type;
   (chip.querySelector('.stage-n') as HTMLElement).textContent = game.endless ? 'Endless' : `Stage ${game.stage + 1}/${STAGES.length}`;
-  (chip.querySelector('.stage-name') as HTMLElement).textContent = st.type;
+  (chip.querySelector('.stage-name') as HTMLElement).textContent = st.tag;
   (chip.querySelector('.stage-left') as HTMLElement).textContent = fmtTime(STAGE_LEN - game.stageT);
   (chip.querySelector('.stage-track > span') as HTMLElement).style.width = `${Math.min(100, (100 * game.stageT) / STAGE_LEN)}%`;
 
@@ -298,7 +374,7 @@ function syncStage(game: Game, view: View, dt: number): void {
     stageBanner.dataset.type = st.type;
     stageBanner.innerHTML = '';
     const small = document.createElement('small');
-    small.textContent = `${levelTitle(game.levelId)} · ${game.endless ? 'Endless' : `Stage ${game.stage + 1}`} · ${st.type}`;
+    small.textContent = `${levelTitle(game.levelId)} · ${game.endless ? 'Endless' : `Stage ${game.stage + 1}`} · ${st.tag}`;
     const h = document.createElement('b');
     h.textContent = game.endless ? 'No end in sight' : st.name;
     const p = document.createElement('span');
@@ -341,7 +417,7 @@ function syncStage(game: Game, view: View, dt: number): void {
     ['zombies', `${game.zombies.length} alive · ${onScreen} on screen`],
     ['mix', Object.entries(kinds).map(([k, n]) => `${n}${k[0]}`).join(' ') || '-'],
   ];
-  if (st.type === 'wave') lines.push(['wave left', String(game.waveLeft)]);
+  if (st.type === 'horde') lines.push(['wave left', String(game.waveLeft)]);
   for (const z of big.slice(0, 3)) lines.push([`${z.kind} hp`, `${Math.ceil(z.hp)} / ${Math.ceil(z.maxHp)}`]);
   lines.push(
     ['kills', `${game.kills} · stage ${game.stageKills}`],
@@ -469,7 +545,7 @@ function syncUi(game: Game): void {
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   hint.textContent = coarse
     ? `Drag the thumbstick to move${game.rank('dash') ? ' · tap Dash to dash' : ''} · guns fire on their own`
-    : `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own${platform.server ? ' · Space opens the editor' : ''} · \` dev options`;
+    : `WASD to move${game.rank('dash') ? ' · Shift to dash' : ''} · guns fire on their own${DEV_TOOLS && platform.server ? ' · Space opens the editor' : ''}${DEV_TOOLS ? ' · \` dev options' : ''}`;
 
   if (game.picking) {
     modal.hidden = true;
@@ -562,16 +638,21 @@ async function boot(): Promise<void> {
   const authoring = platform.server;
   picker.classList.toggle('play-only', !authoring);
   (picker.querySelector('.ge-open') as HTMLElement).hidden = !authoring;
+  (picker.querySelector('.new-level') as HTMLElement).hidden = !authoring;
 
   let editorTick: (dt: number) => void = () => {};
   let editOpts: () => DrawOpts | undefined = () => undefined;
   const levelList = picker.querySelector('.level-list') as HTMLElement;
-  const levelForm = picker.querySelector('form') as HTMLFormElement;
-  const levelError = picker.querySelector('.err') as HTMLElement;
+  const levelForm = picker.querySelector('form.new-level') as HTMLFormElement;
+  const levelError = picker.querySelector('.dev-err') as HTMLElement;
+  const playError = picker.querySelector('.menu-play .err') as HTMLElement;
 
   const openPicker = async () => {
     if (game?.editing) onSpace();
-    if (game) game.picking = true;
+    if (game) {
+      if (!game.picking && game.levelId) noteSurvived(game.levelId, game.time, true);
+      game.picking = true;
+    }
     levelsBtn.hidden = true;
     devBtn.hidden = true;
     soundBtn.hidden = true;
@@ -585,16 +666,24 @@ async function boot(): Promise<void> {
     armoryPanel.render();
     survivorPanel.render();
     levelError.textContent = '';
+    playError.textContent = '';
     let levels: LevelInfo[] = [];
     try {
       levels = await fetchLevels();
     } catch {
-      levelError.textContent = 'Could not list levels.';
+      playError.textContent = 'Could not list levels.';
     }
     renderLevelList(levels);
   };
 
+  (picker.querySelector('.play-btn') as HTMLButtonElement).addEventListener('click', () => {
+    const level = stageSelect.selected();
+    if (level) void enterLevel(level.id);
+  });
+
   const renderLevelList = (levels: LevelInfo[]) => {
+    stageSelect.render(levels, game?.levelId);
+    syncMenu();
     levelList.replaceChildren();
     if (levels.length === 0) {
       const empty = document.createElement('p');
@@ -631,7 +720,11 @@ async function boot(): Promise<void> {
       go.className = 'go';
       go.innerHTML = icon.play;
       play.append(num, title, go);
-      play.addEventListener('click', () => void enterLevel(level.id));
+      // Dev: play any level, locked or not.
+      play.addEventListener('click', () => {
+        devSheet.close();
+        void enterLevel(level.id);
+      });
 
       const up = iconBtn(icon.up, 'Move up', () => void moveLevel(levels, index, index - 1));
       up.disabled = index === 0;
@@ -739,13 +832,14 @@ async function boot(): Promise<void> {
 
   const enterLevel = async (id: string) => {
     levelError.textContent = '';
+    playError.textContent = '';
     try {
       const map = await fetchLevel(id);
       await preloadUsed(map);
       if (!game) {
         game = new Game(map);
         game.levelId = id;
-        if (authoring) {
+        if (authoring && DEV_TOOLS) {
           editorTick = mountEditor(game, canvas, view);
           editOpts = () => (editorDraw.active ? editorDraw : undefined);
           onSpace = () => editorToggle();
@@ -761,12 +855,12 @@ async function boot(): Promise<void> {
       syncDev(game);
       modal.hidden = true;
       picker.hidden = true;
-      devBtn.hidden = false;
+      devBtn.hidden = !DEV_TOOLS;
       soundBtn.hidden = false;
       hud.hidden = false;
       levelsBtn.hidden = false;
     } catch (err) {
-      levelError.textContent = err instanceof Error ? err.message : 'Could not open that level.';
+      playError.textContent = err instanceof Error ? err.message : 'Could not open that level.';
     }
   };
 
@@ -833,6 +927,7 @@ async function boot(): Promise<void> {
         }
         await createLevel(id, kind);
         if (inputEl instanceof HTMLInputElement) inputEl.value = '';
+        devSheet.close();
         await enterLevel(id);
       } catch (err) {
         levelError.textContent = err instanceof Error ? err.message : 'Could not create that level.';
@@ -863,6 +958,9 @@ async function boot(): Promise<void> {
     // One layout read a frame: the HUD writes below would make every later read lay out again.
     const current = view();
     resize(current);
+    if (!game || game.picking) setMusic('menu');
+    else if (game.over || game.cleared) setMusic('menu');
+    else setMusic(game.stageInfo.type === 'boss' || game.stageInfo.type === 'onslaught' || game.endless ? 'intense' : 'game');
     if (!game) {
       g.fillStyle = '#141513';
       g.fillRect(0, 0, current.w, current.h);
@@ -873,7 +971,10 @@ async function boot(): Promise<void> {
       game.update(dt);
       drawWorld(g, game, current, editOpts());
       syncUi(game);
-      if (!game.picking) syncStage(game, current, dt);
+      if (!game.picking) {
+        syncStage(game, current, dt);
+        trackSurvived(game);
+      }
     }
     requestAnimationFrame(frame);
   };

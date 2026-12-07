@@ -9,6 +9,7 @@ import * as sfx from './sound';
 import { offerSize, pv, rollOffer, trunkOffer, type Perk, type Ranks } from './perks';
 import type { Camera, TownMap } from './types';
 import { loadZoom, saveZoom } from './zoom';
+import { settings } from './settings';
 
 export interface Actor {
   gx: number;
@@ -70,45 +71,59 @@ export interface Corpse extends Actor {
 
 /** Bodies stay where they fell; past this many the oldest are cleared to keep drawing cheap. */
 export const MAX_CORPSES = 600;
+/** The cap with the Bodies setting off. */
+const FEW_CORPSES = 40;
 /** One melee swing: an attack animation's 15 frames at 20 fps. */
 export const ATTACK_S = 0.75;
 
-export type StageType = 'horde' | 'wave' | 'elite' | 'boss';
+export type StageType = 'assault' | 'horde' | 'elite' | 'boss' | 'onslaught';
+
+type SpawnKind = 'walker' | 'runner' | 'brute';
 
 export interface Stage {
   type: StageType;
   name: string;
   desc: string;
-  /** Wave stages: zombies per ring burst. Elite stages: how many elites. */
+  /** Short tag on the HUD chip. */
+  tag: string;
+  /** Horde stages: zombies per ring burst. Elite stages: how many elites. */
   size: number;
+  /** Multiplies the gap between steady spawns: above 1 is calmer, below 1 is busier. */
+  pace: number;
+  /** Steady-spawn shares that replace each kind's own (data/zombies.json); walkers take the rest. */
+  mix?: Partial<Record<SpawnKind, number>>;
+  /** Most zombies alive before the steady spawns pause. */
+  cap?: number;
+  /** Seconds between extra elites joining in, for the all-out stage. */
+  eliteEvery?: number;
 }
 
 /** Seconds per stage. */
-export const STAGE_LEN = 60;
-/** Seconds between ring bursts in a wave stage. */
+export const STAGE_LEN = 120;
+/** Seconds between ring bursts in a horde stage. */
 const BURST_EVERY = 20;
-/** The trickle pauses while more than this many zombies are alive. */
+/** The trickle pauses while more than this many zombies are alive, unless the stage says otherwise. */
 const TRICKLE_CAP = 60;
 /** Every gem is worth this much more xp, so the player levels fast enough to keep up. */
 const GEM_XP = 1.6;
 /** Seconds between boss summons. */
 const SUMMON_EVERY = 5;
 /**
- * How much tougher zombies are past the late start (stage 5 on), so the last stages stay the
- * hardest; 1 before it. Rates are in data/zombies.json.
+ * How much tougher zombies are past the late start (the boss stage on), so the last stages stay
+ * the hardest; 1 before it. Rates are in data/zombies.json.
  */
 function lateScale(time: number, perSec: number): number {
   return 1 + Math.max(0, time - defs.zombies.scaling.lateStart) * perSec;
 }
 
+/** A 12-minute level: six 2-minute stages. */
 export const STAGES: Stage[] = [
-  { type: 'horde', name: 'The dead stir', desc: 'They are waking up', size: 0 },
-  { type: 'wave', name: 'Surrounded', desc: 'A ring of the dead closes in', size: 15 },
-  { type: 'elite', name: 'Something big', desc: 'An elite is hunting you', size: 1 },
-  { type: 'wave', name: 'The tide', desc: 'A bigger ring closes in', size: 22 },
-  { type: 'elite', name: 'Twin terrors', desc: 'Two elites are hunting you', size: 2 },
-  { type: 'boss', name: 'The Abomination', desc: 'Kill the boss', size: 1 },
-  { type: 'wave', name: 'Last stand', desc: 'Hold out to the end', size: 50 },
+  { type: 'assault', tag: 'Assault', name: 'Initial assault', desc: 'They are waking up. Gear up while you can', size: 0, pace: 1.7, mix: { runner: 0.15, brute: 0 } },
+  { type: 'horde', tag: 'Horde', name: 'The first horde', desc: 'A ring of the dead closes in', size: 16, pace: 1.8, mix: { runner: 0.3, brute: 0 } },
+  { type: 'elite', tag: 'Elite', name: 'Something big', desc: 'An elite is hunting you', size: 1, pace: 1.1, mix: { runner: 0.3, brute: 0.08 } },
+  { type: 'assault', tag: 'Assault', name: 'Second assault', desc: 'Runners and heavies push in', size: 0, pace: 0.95, mix: { runner: 0.38, brute: 0.24 } },
+  { type: 'boss', tag: 'Boss', name: 'The Abomination', desc: 'Kill the boss', size: 1, pace: 1.4 },
+  { type: 'onslaught', tag: 'All out', name: 'Final onslaught', desc: 'Everything they have. Hold out to the end', size: 0, pace: 0.8, mix: { runner: 0.34, brute: 0.24 }, cap: 85, eliteEvery: 35 },
 ];
 
 /** Developer cheats, kept between visits. */
@@ -513,7 +528,8 @@ export class Game {
     this.playerHurt = Math.max(0, this.playerHurt - dt);
     const now = this.clock();
     this.fx = this.fx.filter((f) => now - f.t0 < f.life * 1000);
-    if (this.corpses.length > MAX_CORPSES) this.corpses.splice(0, this.corpses.length - MAX_CORPSES);
+    const maxCorpses = settings.bodies ? MAX_CORPSES : FEW_CORPSES;
+    if (this.corpses.length > maxCorpses) this.corpses.splice(0, this.corpses.length - maxCorpses);
     this.rings = this.rings.filter((r) => now - r.t0 < r.life * 1000);
 
     this.saveCash(this.over || this.cleared || this.picking);
@@ -575,12 +591,21 @@ export class Game {
         this.stageT -= STAGE_LEN;
       }
     }
-    if (this.stageInfo.type === 'wave') {
+    const st = this.stageInfo;
+    if (st.type === 'horde') {
       this.burstCd -= dt;
       if (this.burstCd <= 0) {
         this.burstCd = BURST_EVERY;
-        const extra = this.endless ? Math.floor((this.time - STAGES.length * STAGE_LEN) / 20) * 4 : 0;
-        this.ringBurst(this.stageInfo.size + Math.max(0, extra));
+        this.ringBurst(st.size);
+      }
+    }
+    if (st.eliteEvery) {
+      // Endless keeps calling them in, a little more often as it goes.
+      const every = this.endless ? Math.max(12, st.eliteEvery - (this.time - STAGES.length * STAGE_LEN) / 20) : st.eliteEvery;
+      this.burstCd -= dt;
+      if (this.burstCd <= 0) {
+        this.burstCd = every;
+        if (this.stageT > 5) this.spawnAt('elite', this.offscreenSpot(0.32));
       }
     }
   }
@@ -664,7 +689,7 @@ export class Game {
     const n = Math.min(count, room);
     const offset = Math.random() * Math.PI * 2;
     for (let i = 0; i < n; i++) {
-      const kind = pickKind(this.time);
+      const kind = pickKind(this.time, this.stageInfo);
       const spec = zombieSpec(kind, this.time);
       const base = offset + (i / n) * Math.PI * 2;
       for (let attempt = 0; attempt < 8; attempt++) {
@@ -1339,7 +1364,7 @@ export class Game {
     }
     if (this.rank('hitrun')) this.hitrunT = this.rank('hitrun') >= 2 ? pv('hitrun', 'time2') : pv('hitrun', 'time');
     const look = lookOf(z);
-    const splash = splashFor(z);
+    const splash = settings.gore ? splashFor(z) : undefined;
     if (splash) {
       this.fx.push({ name: splash, gx: z.gx, gy: z.gy, t0: this.clock(), life: 15 / 24, scale: Math.min(2, z.scale), lift: 36 * z.scale * U });
     }
@@ -1421,17 +1446,17 @@ export class Game {
 
   private spawn(dt: number): void {
     this.spawnCd -= dt;
-    if (this.spawnCd > 0 || this.zombies.length > TRICKLE_CAP) return;
-    // Wave and boss stages ease off the trickle so the set pieces carry them.
-    const ease = this.stageInfo.type === 'wave' ? 1.8 : this.stageInfo.type === 'boss' ? 1.4 : 1;
-    const interval = Math.max(0.28, 1.15 - this.time / 70) * ease;
+    const st = this.stageInfo;
+    if (this.spawnCd > 0 || this.zombies.length > (st.cap ?? TRICKLE_CAP)) return;
+    // Each stage sets its own pace; the trickle quickens over the 12 minutes either way.
+    const interval = Math.max(0.3, 1.15 - this.time / 120) * st.pace;
     this.spawnCd = interval;
-    const count = 1 + Math.floor(this.time / 45);
+    const count = 1 + Math.floor(this.time / 80);
     for (let n = 0; n < count; n++) this.spawnOne();
   }
 
   private spawnOne(): void {
-    const kind = pickKind(this.time);
+    const kind = pickKind(this.time, this.stageInfo);
     const spec = zombieSpec(kind, this.time);
     for (let attempt = 0; attempt < 16; attempt++) {
       const edge = Math.floor(Math.random() * 4);
@@ -1615,13 +1640,18 @@ function zdef(kind: Zombie['kind']): ZombieDef {
   return defs.zombies.kinds.find((k) => k.id === kind) ?? defs.zombies.kinds[0]!;
 }
 
-/** A steady-spawn kind: each kind past its start time takes its share of the roll; walkers get the rest. */
-function pickKind(time: number): Zombie['kind'] {
+/**
+ * A steady-spawn kind. The stage's mix sets each kind's share when it has one; otherwise each kind
+ * past its start time (data/zombies.json) takes its own share. Walkers get the rest.
+ */
+function pickKind(time: number, stage?: Stage): Zombie['kind'] {
   const r = Math.random();
   let acc = 0;
   for (const k of defs.zombies.kinds) {
-    if (!k.trickle || time <= k.trickle.after) continue;
-    acc += k.trickle.share;
+    if (!k.trickle) continue;
+    const forced = stage?.mix?.[k.id as SpawnKind];
+    const share = forced ?? (time > k.trickle.after ? k.trickle.share : 0);
+    acc += share;
     if (r < acc) return k.id;
   }
   return 'walker';
