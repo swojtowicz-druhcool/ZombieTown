@@ -546,10 +546,10 @@ function applyTune(g: Game): void {
       const self = this as unknown as { spawnCd: number; spawnOne: () => void };
       self.spawnCd -= dt;
       if (self.spawnCd > 0 || this.zombies.length > cap) return;
-      const ease = this.stageInfo.type === 'wave' ? 1.8 : this.stageInfo.type === 'boss' ? 1.4 : 1;
+      const ease = this.stageInfo.pace;
       const t = this.time < grace ? this.time * 0.5 : this.time - grace * 0.5;
-      self.spawnCd = (Math.max(0.28, 1.15 - t / 70) * ease) / mul;
-      const count = 1 + Math.floor(t / 45);
+      self.spawnCd = (Math.max(0.3, 1.15 - t / 120) * ease) / mul;
+      const count = 1 + Math.floor(t / 80);
       for (let n = 0; n < count; n++) self.spawnOne();
     };
   }
@@ -644,7 +644,7 @@ function runOne(seed: number): RunStats {
       prev.hpEnd = g.hp;
       prev.maxHp = g.maxHp;
       prev.level = g.level;
-      if (g.stage === 6) st.bossAliveAtStage7 = g.zombies.some((z) => z.kind === 'boss' && z.hp > 0);
+      if (g.stage === STAGES.length - 1) st.bossAliveAtStage7 = g.zombies.some((z) => z.kind === 'boss' && z.hp > 0);
       lastStage = g.stage;
     }
     if (g.time >= nextTrace) {

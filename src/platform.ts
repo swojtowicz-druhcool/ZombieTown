@@ -23,3 +23,9 @@ export async function detectServer(): Promise<boolean> {
   }
   return platform.server;
 }
+
+/**
+ * Developer tools: the Dev button on the menu (level list, level creator, game editor) and the
+ * in-run cheats panel. Set false to ship without them.
+ */
+export const DEV_TOOLS = true;

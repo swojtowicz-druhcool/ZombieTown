@@ -448,7 +448,7 @@ export function mountGameEditor(host: HTMLElement, onClose: () => void = () => {
       const at = (t: number) => k.hp * s.hpBase * (1 + t / s.hpDoubleSecs) * (1 + Math.max(0, t - s.lateStart) * s.lateHpPerSec) * (k.id === 'boss' ? s.bossHp : 1);
       const ar = gunStats(armory.equipped, gearOf(armory, armory.equipped));
       const hits = (t: number) => Math.ceil(at(t) / ar.damage);
-      preview.textContent = `Health ${at(0).toFixed(1)} at the start, ${at(180).toFixed(1)} at 3:00, ${at(360).toFixed(1)} at 6:00 · ${hits(0)} / ${hits(180)} / ${hits(360)} hits from your equipped gun`;
+      preview.textContent = `Health ${at(0).toFixed(1)} at the start, ${at(360).toFixed(1)} at 6:00, ${at(720).toFixed(1)} at 12:00 · ${hits(0)} / ${hits(360)} / ${hits(720)} hits from your equipped gun`;
     };
     showPreview();
     const fields = ZOMBIE_FIELDS.map(([key, label, hint]) =>

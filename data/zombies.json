@@ -1,10 +1,10 @@
 {
-  "_note": "Health and bite are at the start of a run; both grow with time (scaling). Speed and sizes are in screen pixels at zoom 1. trickle: from `after` seconds, `share` of the steady spawns are this kind.",
+  "_note": "Health and bite are at the start of a run; both grow with time (scaling). Speed and sizes are in screen pixels at zoom 1. trickle: from `after` seconds, `share` of the steady spawns are this kind, unless the stage sets its own mix (STAGES in src/game.ts).",
   "scaling": {
     "hpBase": 0.75,
-    "hpDoubleSecs": 90,
-    "lateStart": 240,
-    "lateHpPerSec": 0.00833,
+    "hpDoubleSecs": 150,
+    "lateStart": 480,
+    "lateHpPerSec": 0.00625,
     "bossHp": 1.2
   },
   "kinds": [

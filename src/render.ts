@@ -1,4 +1,5 @@
 import { catalog, charUrl, facingRow, image, packUrl, PLAYER_H, pieceById, pieceId, tileUrl, type PlayerLook, type ZombieLook } from './catalog';
+import { settings } from './settings';
 import { boxesOf } from './collision';
 import { ART, groundDist, HH, HW, TW, worldToScreen, type View } from './iso';
 import { groundAt, objectId } from './mapdata';
@@ -158,7 +159,7 @@ interface Sorted {
 export function drawWorld(ctx: CanvasRenderingContext2D, game: Game, view: View, opts: DrawOpts = NONE): void {
   const { map, cam } = game;
   const zoom = cam.zoom;
-  const sh = game.shake;
+  const sh = settings.shake ? game.shake : 0;
   const shakeX = sh > 0 ? Math.sin(game.clock() * 0.05) * sh : 0;
   const shakeY = sh > 0 ? Math.cos(game.clock() * 0.07) * sh * 0.6 : 0;
   const screen = (gx: number, gy: number) => worldToScreen(gx, gy, cam, view, shakeX, shakeY);

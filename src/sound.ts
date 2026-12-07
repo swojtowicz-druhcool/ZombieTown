@@ -2,6 +2,8 @@
 // gunshots are made here from filtered noise and a low thump, so each gun can sound its own.
 // Everything is a no-op where there is no Web Audio (the balance sim runs the game in Node).
 
+import { onSettings, settings } from './settings';
+
 const MUTE_KEY = 'zombietown-mute';
 
 /** Which recordings play for what. Numbers are assets/sounds/zombies/zombie-N.wav. */
@@ -23,6 +25,9 @@ export type GunSound = 'rifle' | 'shotgun' | 'sniper';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+/** Effects and music each have their own level under the master. */
+let sfxBus: GainNode | null = null;
+let musicBus: GainNode | null = null;
 let noise: AudioBuffer | null = null;
 const buffers: Partial<Record<Voice, AudioBuffer[]>> = {};
 const playing: Record<Voice, number> = { groan: 0, attack: 0, death: 0 };
@@ -49,7 +54,22 @@ export function setMuted(value: boolean): void {
   } catch {
     /* the choice still holds for this visit */
   }
-  if (master && ctx) master.gain.setTargetAtTime(value ? 0 : 0.8, ctx.currentTime, 0.02);
+  applyLevels();
+}
+
+/** Set the master, effects and music gains from the mute switch and settings. */
+function applyLevels(): void {
+  if (!ctx || !master || !sfxBus || !musicBus) return;
+  const t = ctx.currentTime;
+  master.gain.setTargetAtTime(muted ? 0 : settings.master, t, 0.02);
+  sfxBus.gain.setTargetAtTime(settings.sfx, t, 0.02);
+  musicBus.gain.setTargetAtTime(settings.music * 0.6, t, 0.05);
+}
+onSettings(applyLevels);
+
+/** The running audio graph for music.ts, once the player has unlocked audio. */
+export function musicOut(): { ctx: AudioContext; bus: GainNode; noise: AudioBuffer } | null {
+  return ctx && musicBus && noise ? { ctx, bus: musicBus, noise } : null;
 }
 
 /** Start audio. Browsers only allow it after a tap or key press, so this runs on the first one. */
@@ -58,7 +78,13 @@ export function unlockAudio(): void {
   if (!ctx) {
     ctx = new AudioContext();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.8;
+    master.gain.value = muted ? 0 : settings.master;
+    sfxBus = ctx.createGain();
+    sfxBus.gain.value = settings.sfx;
+    musicBus = ctx.createGain();
+    musicBus.gain.value = settings.music * 0.6;
+    sfxBus.connect(master);
+    musicBus.connect(master);
     // A gentle limiter so a big fight doesn't clip.
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
@@ -93,7 +119,7 @@ async function loadVoices(ac: AudioContext): Promise<void> {
   }
 }
 
-const ready = (): boolean => !!ctx && !!master && !muted && ctx.state === 'running';
+const ready = (): boolean => !!ctx && !!sfxBus && !muted && ctx.state === 'running';
 
 /**
  * A zombie voice. `near` is 1 right at the player and 0 at the edge of hearing; quieter calls
@@ -112,7 +138,7 @@ export function zombie(voice: Voice, near = 1): void {
   src.playbackRate.value = 0.85 + Math.random() * 0.3;
   const gain = ctx!.createGain();
   gain.gain.value = lim.vol * Math.min(1, near);
-  src.connect(gain).connect(master!);
+  src.connect(gain).connect(sfxBus!);
   src.onended = () => {
     playing[voice] -= 1;
   };
@@ -135,7 +161,7 @@ export function gunshot(kind: GunSound, vol = 1): void {
   const jitter = 0.94 + Math.random() * 0.12;
   const out = ac.createGain();
   out.gain.value = p.level * vol;
-  out.connect(master!);
+  out.connect(sfxBus!);
 
   // The crack: a burst of noise through a band filter that closes as it fades.
   const src = ac.createBufferSource();
@@ -180,7 +206,7 @@ export function reload(done: boolean): void {
     const env = ac.createGain();
     env.gain.setValueAtTime(0.9, now + at);
     env.gain.exponentialRampToValueAtTime(0.001, now + at + 0.05);
-    src.connect(band).connect(env).connect(master!);
+    src.connect(band).connect(env).connect(sfxBus!);
     src.start(now + at, Math.random() * 0.5, 0.06);
   }
 }
@@ -197,7 +223,44 @@ export function hurt(): void {
   const env = ac.createGain();
   env.gain.setValueAtTime(0.7, now);
   env.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-  osc.connect(env).connect(master!);
+  osc.connect(env).connect(sfxBus!);
   osc.start(now);
   osc.stop(now + 0.32);
+}
+
+/** A bright rising chime: a reward claimed. */
+export function chime(): void {
+  if (!ready()) return;
+  const ac = ctx!;
+  const now = ac.currentTime;
+  [659.3, 830.6, 987.8, 1318.5].forEach((f, i) => {
+    const at = now + i * 0.07;
+    const osc = ac.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = f;
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.exponentialRampToValueAtTime(0.35, at + 0.015);
+    env.gain.exponentialRampToValueAtTime(0.001, at + 0.5);
+    osc.connect(env).connect(sfxBus!);
+    osc.start(at);
+    osc.stop(at + 0.52);
+  });
+}
+
+/** A soft tick for menu buttons. */
+export function tick(): void {
+  if (!ready()) return;
+  const ac = ctx!;
+  const now = ac.currentTime;
+  const osc = ac.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(900, now);
+  osc.frequency.exponentialRampToValueAtTime(500, now + 0.05);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.18, now);
+  env.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+  osc.connect(env).connect(sfxBus!);
+  osc.start(now);
+  osc.stop(now + 0.08);
 }
