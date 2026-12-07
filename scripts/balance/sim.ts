@@ -36,7 +36,7 @@ const MAP = args.get('map') ?? 'mainstreet';
 const GUN_ID = (args.get('gun') ?? 'ar') as GunId;
 armory.owned = ['ar', 'shotgun', 'sniper'];
 armory.equipped = GUN_ID;
-armory.levels = {};
+armory.gear = {};
 const DT = 1 / 60;
 /**
  * Balance knobs for what-if runs, as JSON: --tune '{"spawn":0.6}'

@@ -49,12 +49,32 @@ export interface GunDef {
   /** Image path under /assets, or empty for none yet. */
   icon: string;
   stats: GunStats;
-  /** The gun's own upgrade: each level adds `per` to `stat`. */
+  /** The gun's own upgrade: every `specialEvery` levels, and each star past the first, adds `per` to `stat`. */
   special: { name: string; desc: string; stat: keyof GunStats; per: number };
 }
 
+export interface GunUpgrades {
+  /** Highest level at 1, 2 and 3 stars. */
+  caps: number[];
+  /** Weapon modules to reach 2 stars, then 3. */
+  starModules: number[];
+  /** Cash for level L to L+1: base + per·L + sq·L². */
+  cost: { base: number; per: number; sq: number };
+  /** Levels on bought guns cost this much more. */
+  paidScale: number;
+  /** Damage and fire rate each level past the first adds. */
+  damagePer: number;
+  ratePer: number;
+  /** The gun's special stat grows every this many levels. */
+  specialEvery: number;
+  /** Damage each star past the first adds. */
+  starDamage: number;
+}
+
 export interface GunsFile {
-  upgrades: { max: number; costs: number[]; paidScale: number; damagePer: number; ratePer: number };
+  upgrades: GunUpgrades;
+  /** Weapon modules (they buy stars): an elite's chance to drop one, a boss's drop, a level clear's. */
+  modules: { eliteChance: number; boss: number; clear: number };
   clearBonus: number;
   guns: GunDef[];
 }
@@ -189,7 +209,14 @@ export function checkDefs(name: DefName, data: unknown): string[] {
       if ((gun.stats?.clip ?? 0) < 0 || (gun.stats?.reload ?? 0) < 0) out.push(`${gun.id}: clip and reload can't be negative`);
       if (!GUN_STAT_KEYS.includes(gun.special?.stat)) out.push(`${gun.id}: special upgrades an unknown stat`);
     }
-    if (!Array.isArray(g.upgrades?.costs) || g.upgrades.costs.length < (g.upgrades?.max ?? 0)) out.push('upgrades: one cost per level');
+    const u = g.upgrades;
+    if (!u || !Array.isArray(u.caps) || u.caps.length !== 3) out.push('upgrades: caps needs three levels, for 1-3 stars');
+    else if (!u.caps.every((c, i) => c > (u.caps[i - 1] ?? 0))) out.push('upgrades: caps must rise');
+    if (!Array.isArray(u?.starModules) || u.starModules.length !== 2) out.push('upgrades: starModules needs two counts, for 2 and 3 stars');
+    for (const k of ['base', 'per', 'sq'] as const) num(u?.cost?.[k], `upgrades cost ${k}`);
+    for (const k of ['paidScale', 'damagePer', 'ratePer', 'specialEvery', 'starDamage'] as const) num(u?.[k], `upgrades ${k}`);
+    if ((u?.specialEvery ?? 0) < 1) out.push('upgrades: specialEvery must be 1 or more');
+    for (const k of ['eliteChance', 'boss', 'clear'] as const) num(g.modules?.[k], `modules ${k}`);
   } else if (name === 'zombies') {
     const z = d as Partial<ZombiesFile>;
     if (!Array.isArray(z.kinds)) return ['no kinds'];

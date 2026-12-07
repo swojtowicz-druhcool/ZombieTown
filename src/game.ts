@@ -1,4 +1,5 @@
-import { armory, bounty, clearBonus, gunStats, levelOf, saveArmory, type GunId, type GunStats } from './armory';
+import { armory, bounty, clearBonus, gearOf, gunStats, moduleDrops, saveArmory, type GunId, type GunStats } from './armory';
+import { attackMul, bankXp, FEAT_VALUES, hasFeat, saveSurvivor, survivor } from './survivor';
 import { defs, type ZombieDef } from './defs';
 import { catalog, charUrl, muzzleAt, loadImage, packUrl, pieceId, pieceUrl, useTileset } from './catalog';
 import { gridToWorld, groundDist, HH, HW, screenDeltaToGrid, screenDist, TW } from './iso';
@@ -32,6 +33,9 @@ export interface Zombie extends Actor {
   /** Seconds of frost slow left, and how much it slows. */
   slow?: number;
   slowAmt?: number;
+  /** Incendiary feat: seconds of burning left, and damage a second. */
+  burn?: number;
+  burnDps?: number;
   /** Buzzsaw hit cooldown. */
   sawCd?: number;
   /** The dash that last shoulder-charged this zombie. */
@@ -291,9 +295,16 @@ export class Game {
   ranks: Ranks = {};
   /** The gun this run, and its stats with the armory's upgrades. */
   gun: GunId = armory.equipped;
-  gs: GunStats = gunStats(armory.equipped);
+  gs: GunStats = gunStats(armory.equipped, gearOf(armory, armory.equipped));
   /** Cash earned this run; it goes straight into the armory. */
   cashEarned = 0;
+  /** Weapon modules picked up this run; they go straight into the armory. */
+  modulesEarned = 0;
+  /** Xp banked for the survivor this run (all xp gained goes there too). */
+  private xpBanked = 0;
+  /** Aegis feat: up and ready, or seconds until it is back. */
+  aegisUp = false;
+  aegisT = 0;
   private cashDirty = false;
   private cashSavedAt = 0;
   moving = false;
@@ -376,6 +387,7 @@ export class Game {
   constructor(map: TownMap) {
     this.map = map;
     this.equip();
+    this.startFeats();
     this.cam = { x: 0, y: 0, zoom: this.fitZoom };
     this.rebuild();
     this.placePlayer();
@@ -555,6 +567,7 @@ export class Game {
       } else if (!this.endless) {
         this.cleared = true;
         this.earn(clearBonus());
+        this.earnModules(moduleDrops().clear);
         this.saveCash(true);
         this.time = Math.round(this.time);
         return;
@@ -798,6 +811,10 @@ export class Game {
         z.slow = Math.max(0, z.slow - dt);
         if (!z.slow) z.slowAmt = 0;
       }
+      if (z.burn) {
+        z.burn = Math.max(0, z.burn - dt);
+        this.damage(z, (z.burnDps ?? 0) * dt);
+      }
       if (z.kind === 'elite' || z.kind === 'boss') this.ability(z, dt, summons);
       // Walk the path, at the strength the straight line had, so crowding pushes the same as before.
       const goal = this.headFor(z, target, dt);
@@ -868,6 +885,12 @@ export class Game {
   private hurtPlayer(hearts: number): boolean {
     if (this.dashT > 0 || this.phaseT > 0 || this.graceT > 0 || this.dev.god) return false;
     this.graceT = GRACE_S;
+    if (this.aegisUp) {
+      this.aegisUp = false;
+      this.aegisT = FEAT_VALUES.aegis.cd;
+      this.ring(this.player, 60, '#c58cff', 0.4);
+      return false;
+    }
     const shrug = pv('skin', 'chance') * this.rank('skin') + (this.moving ? pv('dodge', 'chance') * this.rank('dodge') : 0);
     if (Math.random() < shrug) {
       this.ring(this.player, 50, '#4cc9ad', 0.3);
@@ -973,7 +996,7 @@ export class Game {
       vy: vel.gy,
       life,
       age: 0,
-      damage: this.bulletDamage * this.gs.damage * (crit ? 2 : 1) * (this.rank('doom') ? pv('doom', 'mult') : 1),
+      damage: this.bulletDamage * this.gs.damage * (crit ? 2 : 1) * (this.rank('doom') ? pv('doom', 'mult') : 1) * (kind === 'shot' && this.hp === 1 && hasFeat('laststand') ? FEAT_VALUES.laststand.mult : 1),
       kind,
       crit,
       pierce: kind === 'shot' ? pv('pierce', 'per') * this.rank('pierce') + this.gs.pierce : 0,
@@ -990,7 +1013,7 @@ export class Game {
 
   /** Seconds a reload takes, with Speed loader. */
   get reloadTime(): number {
-    return this.gs.reload * Math.max(0.2, 1 - pv('reload', 'faster') * this.rank('reload'));
+    return this.gs.reload * Math.max(0.2, 1 - pv('reload', 'faster') * this.rank('reload') - (hasFeat('hands') ? FEAT_VALUES.hands.faster : 0));
   }
 
   private startReload(): void {
@@ -1072,6 +1095,10 @@ export class Game {
   }
 
   private tickPerks(dt: number): void {
+    if (!this.aegisUp && hasFeat("aegis") && (this.aegisT -= dt) <= 0) {
+      this.aegisUp = true;
+      this.ring(this.player, 50, "#c58cff", 0.4);
+    }
     this.graceT = Math.max(0, this.graceT - dt);
     this.groan(dt);
     if (this.rank('regen') && this.hp < this.maxHp && (this.regenT += dt * this.rank('regen')) >= pv('regen', 'every')) {
@@ -1196,6 +1223,7 @@ export class Game {
     const wasSlow = (z.slow ?? 0) > 0;
     this.damage(z, b.damage);
     if (b.crit) this.fx.push({ name: 'hit_flash', gx: z.gx, gy: z.gy, t0: this.clock(), life: 8 / 20 });
+    if (b.kind === 'shot') this.featHit(b, z);
     if (b.kind === 'shot') {
       const frost = this.rank('frost');
       if (frost) {
@@ -1247,6 +1275,27 @@ export class Game {
     }
   }
 
+  /** Survivor feats that act on a bullet hit: freeze, burn and arc. */
+  private featHit(b: Bullet, z: Zombie): void {
+    if (z.hp > 0 && hasFeat('frostbite') && Math.random() < FEAT_VALUES.frostbite.chance) {
+      const f = FEAT_VALUES.frostbite;
+      z.slow = Math.max(z.slow ?? 0, f.time);
+      z.slowAmt = Math.max(z.slowAmt ?? 0, z.kind === 'boss' ? f.bossSlow : 1);
+      this.ring(z, 26, '#9fd8ff', 0.25);
+    }
+    if (z.hp > 0 && hasFeat('ignite') && Math.random() < FEAT_VALUES.ignite.chance) {
+      z.burn = FEAT_VALUES.ignite.time;
+      z.burnDps = Math.max(z.burnDps && z.burn ? z.burnDps : 0, b.damage * FEAT_VALUES.ignite.share);
+    }
+    if (hasFeat('chain') && Math.random() < FEAT_VALUES.chain.chance) {
+      const next = this.nearest(z, FEAT_VALUES.chain.reach * U, [z, ...b.hits]);
+      if (next) {
+        this.damage(next, b.damage * FEAT_VALUES.chain.share);
+        this.ring(next, 22, '#ffe066', 0.2);
+      }
+    }
+  }
+
   private explode(center: Zombie, dmg: number, r: number): void {
     this.ring(center, r, '#f0563f', 0.3);
     for (const o of this.zombies) {
@@ -1271,7 +1320,12 @@ export class Game {
     this.stageKills += 1;
     const brute = heavy(z);
     sfx.zombie('death', this.near(z));
-    this.earn(bounty(z.kind) * (this.rank('midas') ? pv('midas', 'cash') : 1));
+    this.earn(bounty(z.kind) * (this.rank('midas') ? pv('midas', 'cash') : 1) * (hasFeat('scavenger') ? FEAT_VALUES.scavenger.cash : 1));
+    if (z.kind === 'boss') this.earnModules(moduleDrops().boss);
+    else if (z.kind === 'elite' && Math.random() < moduleDrops().eliteChance) this.earnModules(1);
+    if (hasFeat('corpse') && Math.random() < FEAT_VALUES.corpse.chance) {
+      this.explode(z, this.bulletDamage * this.gs.damage * FEAT_VALUES.corpse.mult, FEAT_VALUES.corpse.radius);
+    }
     const value = zdef(z.kind).xp;
     this.gems.push({ gx: z.gx, gy: z.gy, value: z.executed ? value * 2 : value, gold: value >= 15 });
     if (z.kind === 'elite' || z.kind === 'boss') {
@@ -1302,7 +1356,7 @@ export class Game {
   }
 
   private updateDrops(dt: number): void {
-    const xpMul = GEM_XP * (1 + pv('xp', 'more') * this.rank('xp') + pv('midas', 'more') * this.rank('midas')) * this.dev.xpMul;
+    const xpMul = GEM_XP * (1 + pv('xp', 'more') * this.rank('xp') + pv('midas', 'more') * this.rank('midas')) * this.dev.xpMul * (hasFeat('veteran') ? FEAT_VALUES.veteran.xp : 1);
     this.gems = this.gems.filter((g) => {
       const d = screenDist(g.gx, g.gy, this.player.gx, this.player.gy);
       if (d < this.pickup) {
@@ -1355,6 +1409,11 @@ export class Game {
   private gainXp(value: number): void {
     this.xp += value;
     this.xpGained += value;
+    if (value > 0) {
+      bankXp(survivor, value);
+      this.xpBanked += value;
+      this.cashDirty = true;
+    }
     if (this.xp >= this.xpNext && !this.offer) {
       this.xp -= this.xpNext;
       this.level += 1;
@@ -1441,6 +1500,9 @@ export class Game {
     this.fireCd = 0;
     this.equip();
     this.cashEarned = 0;
+    this.modulesEarned = 0;
+    this.xpBanked = 0;
+    this.startFeats();
     this.magnet = 130 * U;
     this.pickup = 34 * U;
     this.ranks = {};
@@ -1475,10 +1537,18 @@ export class Game {
     this.placePlayer();
   }
 
+  /** Survivor feats that set up a fresh run: the aegis, the extra heart. */
+  private startFeats(): void {
+    this.aegisUp = hasFeat('aegis');
+    this.aegisT = 0;
+    if (hasFeat('tough')) this.hp = this.maxHp = START_HEARTS + FEAT_VALUES.tough.hearts;
+  }
+
   /** Take the armory's equipped gun, with its upgrades, as the base for this run. */
   equip(): void {
     this.gun = armory.equipped;
-    this.gs = gunStats(this.gun, armory.levels[this.gun]);
+    this.gs = gunStats(this.gun, gearOf(armory, this.gun));
+    this.gs.damage *= attackMul(survivor.level);
     this.fireInterval = this.gs.interval;
     this.bulletDamage = 1;
     this.shots = this.gs.pellets;
@@ -1494,6 +1564,19 @@ export class Game {
     this.cashDirty = true;
   }
 
+  private earnModules(n: number): void {
+    if (n <= 0) return;
+    armory.modules += n;
+    this.modulesEarned += n;
+    this.cashDirty = true;
+  }
+
+  /** Xp this run has banked for the survivor. */
+  get xpBank(): number {
+    return Math.round(this.xpBanked);
+  }
+
+  /** Save the armory's cash and modules and the survivor's xp; now and then, or now when forced. */
   saveCash(force = false): void {
     if (!this.cashDirty) return;
     const now = performance.now();
@@ -1501,11 +1584,7 @@ export class Game {
     this.cashSavedAt = now;
     this.cashDirty = false;
     saveArmory(armory);
-  }
-
-  /** Upgrade level of the run's gun. */
-  gunLevel(up: 'damage' | 'rate' | 'special'): number {
-    return levelOf(armory, this.gun, up);
+    saveSurvivor(survivor);
   }
 
   choose(perk: Perk): void {

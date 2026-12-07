@@ -1,17 +1,30 @@
 {
-  "_note": "Stats per gun before upgrades. interval is seconds between shots; pellets are bullets per round; clip is rounds per reload (0 = never reloads) and reload is its seconds; range and speed are shares of the base; fan and jitter are radians. special: the gun's own upgrade adds `per` to `stat` each level.",
+  "_note": "Stats per gun before upgrades. interval is seconds between shots; pellets are bullets per round; clip is rounds per reload (0 = never reloads) and reload is its seconds; range and speed are shares of the base; fan and jitter are radians. special: the gun adds `per` to `stat` every `specialEvery` levels and at each star past the first. Levels cost cash (base + per x level + sq x level^2); stars cost weapon modules and raise the level cap.",
   "upgrades": {
-    "max": 5,
-    "costs": [
-      60,
-      120,
-      200,
-      320,
-      480
+    "caps": [
+      100,
+      150,
+      200
     ],
+    "starModules": [
+      5,
+      15
+    ],
+    "cost": {
+      "base": 8,
+      "per": 3,
+      "sq": 0.03
+    },
     "paidScale": 1.25,
-    "damagePer": 0.2,
-    "ratePer": 0.1
+    "damagePer": 0.02,
+    "ratePer": 0.004,
+    "specialEvery": 50,
+    "starDamage": 0.25
+  },
+  "modules": {
+    "eliteChance": 0.35,
+    "boss": 2,
+    "clear": 1
   },
   "clearBonus": 250,
   "guns": [
