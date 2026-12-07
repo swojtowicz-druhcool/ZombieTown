@@ -133,6 +133,8 @@ export interface PerkDef {
   branch: string;
   tier: number;
   icon: string;
+  /** Painted icon under /assets, such as "icons/perks/damage.webp"; the line icon shows without one. */
+  art?: string;
   /** Ranks the perk can be taken; 0 for no cap. */
   max: number;
   /** Shown on cards. {key} prints a value, {key%} prints it as a percent. */
@@ -170,6 +172,8 @@ export interface BoonDef {
   id: string;
   name: string;
   icon: string;
+  /** Painted icon under /assets; the line icon shows without one. */
+  art?: string;
   /** Flavour line under the effects. */
   desc: string;
   effects: BoonEffect[];
@@ -270,6 +274,7 @@ export function checkDefs(name: DefName, data: unknown): string[] {
       if (!p.branches.some((b) => b.id === perk.branch)) out.push(`${perk.id}: unknown branch ${perk.branch}`);
       for (const [id] of perk.req ?? []) if (!known.has(id)) out.push(`${perk.id}: needs unknown perk ${id}`);
       for (const [k, v] of Object.entries(perk.values ?? {})) num(v, `${perk.id} ${k}`);
+      if (perk.art !== undefined && !ART_PATH.test(perk.art)) out.push(`${perk.id}: art should be a path like icons/perks/${perk.id}.webp`);
     }
     if (!known.has('vital')) out.push('the "vital" perk fills empty offers and must exist');
     for (const perk of p.perks) {
@@ -284,6 +289,7 @@ export function checkDefs(name: DefName, data: unknown): string[] {
       if (p.boons.length < 3) out.push('needs at least 3 boss bonuses to offer');
       for (const b of p.boons) {
         if (!Array.isArray(b.effects) || !b.effects.length) out.push(`${b.id}: no effects`);
+        if (b.art !== undefined && !ART_PATH.test(b.art)) out.push(`${b.id}: art should be a path like icons/boons/${b.id}.webp`);
         for (const e of b.effects ?? []) {
           if (e.kind === 'stat') {
             if (!BOON_STATS.includes(e.stat)) out.push(`${b.id}: unknown stat ${String(e.stat)}`);
@@ -301,6 +307,9 @@ export function checkDefs(name: DefName, data: unknown): string[] {
   }
   return out;
 }
+
+/** Where perk and boss-bonus art may live: an image under /assets. */
+const ART_PATH = /^[\w-]+(\/[\w-]+)*\.(webp|png)$/;
 
 /** True when following `id`'s requirements leads back to it. */
 export function cycles(perks: PerkDef[], id: string): boolean {

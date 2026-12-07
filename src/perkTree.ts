@@ -1,6 +1,6 @@
 // A perk branch drawn as a tree: tiers top to bottom, lines from each perk to the ones it
 // unlocks. Used by the level-up screen and by the perk editor.
-import { icon, perkIcons } from './icons';
+import { fillGem } from './icons';
 import type { PerkDef } from './defs';
 import { BRANCHES, PERK, PERKS, type Perk, type Ranks } from './perks';
 
@@ -102,7 +102,7 @@ export function renderTree(host: HTMLElement, branchId: string, opts: TreeOpts =
     node.title = p.name;
     const gem = document.createElement('span');
     gem.className = 'gem';
-    gem.innerHTML = perkIcons[p.icon] ?? icon.bolt;
+    fillGem(gem, p);
     // Pips and tags hang below the gem so the node's centre is the gem's centre,
     // which is where the lines meet it.
     const under = document.createElement('span');

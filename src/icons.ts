@@ -97,3 +97,24 @@ export const perkIcons: Record<string, string> = {
   tree: svg('<path d="M12 3v6M12 9l-6 5M12 9l6 5M6 14v4M18 14v4"/><circle cx="12" cy="3.5" r="1.5"/><circle cx="6" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/>'),
   relic: svg('<path d="M12 2 4 8l8 14 8-14z"/><path d="M4 8h16M9 8l3 14 3-14M8 2.8 9 8M16 2.8 15 8"/>'),
 };
+
+/**
+ * Fill a perk or boss-bonus gem: its painted art (data `art`, under /assets) when it has one,
+ * over the line icon, which shows instead if the image can't load.
+ */
+export function fillGem(gem: HTMLElement, item: { icon: string; art?: string }): void {
+  gem.innerHTML = perkIcons[item.icon] ?? icon.bolt;
+  gem.classList.toggle('has-art', !!item.art);
+  if (!item.art) return;
+  const img = document.createElement('img');
+  img.className = 'art';
+  img.alt = '';
+  img.draggable = false;
+  img.decoding = 'async';
+  img.src = encodeURI(`/assets/${item.art}`);
+  img.addEventListener('error', () => {
+    img.remove();
+    gem.classList.remove('has-art');
+  });
+  gem.append(img);
+}
