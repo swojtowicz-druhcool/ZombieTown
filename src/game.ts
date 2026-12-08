@@ -178,6 +178,8 @@ export interface Bullet extends Actor {
   pierce: number;
   bounces: number;
   hits: Zombie[];
+  /** Dev stats: what fired it, when not the gun. */
+  src?: string;
   /** Height it flies at above its ground point, in world units; only drawing uses it. */
   lift: number;
 }
@@ -242,7 +244,7 @@ export const input = {
 const U = TW / 128;
 const BULLET_SPEED = 740 * U;
 /** Auto-aim reach with no range perks or gun bonus. */
-const BASE_RANGE = 160 * U;
+export const BASE_RANGE = 160 * U;
 /** Share of kills that drop a medkit (one heart), before Lucky. */
 const MEDKIT_CHANCE = 0.012;
 /** Height of the barrel above the ground, in world units. Shots start under the measured muzzle and fly this high. */
@@ -255,7 +257,7 @@ const IDLE_RELOAD = 1;
 const START_HEARTS = 3;
 /** Seconds the player can't be hit again after taking a hit. */
 const GRACE_S = 3;
-const BASE_SPEED = 220 * U;
+export const BASE_SPEED = 220 * U;
 /** Body sizes zombies path for: walkers and runners, and everything bigger. */
 const NAV_RADII = [0.22, 0.34];
 /**
@@ -393,6 +395,8 @@ export class Game {
   // Dev stats and cheats
   dev: DevOpts = loadDev();
   damageDealt = 0;
+  /** Dev stats: damage by source, healing and hits taken, over the run and lately. */
+  meter = new RunMeter();
   peakZombies = 0;
   xpGained = 0;
 
@@ -652,7 +656,7 @@ export class Game {
   }
 
   killAll(): void {
-    for (const z of this.zombies) this.damage(z, z.hp + 1);
+    for (const z of this.zombies) this.damage(z, z.hp + 1, 'cheat');
     this.zombies = this.zombies.filter((z) => z.hp > 0);
   }
 
@@ -667,6 +671,13 @@ export class Game {
     if (this.over) return;
     this.relics += 1;
     this.openRelic();
+  }
+
+  /** Dev: one more rank of a perk, as if taken from an offer (past its cap if need be). */
+  grantPerk(id: string): void {
+    if (!PERK[id]) return;
+    this.ranks[id] = this.rank(id) + 1;
+    this.applyPerk(id);
   }
 
   levelUpNow(): void {
@@ -814,7 +825,7 @@ export class Game {
           if (z.hp <= 0 || z.dashHit === this.dashId) continue;
           if (screenDist(z.gx, z.gy, this.player.gx, this.player.gy) > z.hitR + 18 * U) continue;
           z.dashHit = this.dashId;
-          this.damage(z, pv('charge', 'damage'));
+          this.damage(z, pv('charge', 'damage'), 'charge');
           const dx = z.gx - this.player.gx;
           const dy = z.gy - this.player.gy;
           this.shove(z, (dx - dy) * HW, (dx + dy) * HH, pv('charge', 'push') * U * knock(z));
@@ -860,7 +871,7 @@ export class Game {
       }
       if (z.burn) {
         z.burn = Math.max(0, z.burn - dt);
-        this.damage(z, (z.burnDps ?? 0) * dt);
+        this.damage(z, (z.burnDps ?? 0) * dt, 'burn');
       }
       if (z.kind === 'elite' || z.kind === 'boss') this.ability(z, dt, summons);
       // Walk the path, at the strength the straight line had, so crowding pushes the same as before.
@@ -944,6 +955,7 @@ export class Game {
       return false;
     }
     this.hp -= Math.max(1, Math.round(hearts));
+    this.meter.hurt(this.time, Math.max(1, Math.round(hearts)));
     this.playerHurt = 0.2;
     this.shake = Math.max(this.shake, 8);
     sfx.hurt();
@@ -973,7 +985,9 @@ export class Game {
 
   /** Restore hearts, up to the most the player can hold. */
   heal(hearts: number): void {
+    const was = this.hp;
     this.hp = Math.min(this.maxHp, this.hp + hearts);
+    if (this.hp > was) this.meter.heal(this.time, this.hp - was);
   }
 
   private checkDeath(): void {
@@ -1109,6 +1123,7 @@ export class Game {
     for (let i = 0; i < this.shots; i++) {
       const off = stray ? (Math.random() * 2 - 1) * stray : 0;
       const b = this.makeBullet(muzzle, base + (i - mid) * step + off, 'shot', this.bulletLife, m ? GUN_LIFT : 18 * U, 0);
+      this.meter.shot(b.crit);
       this.bullets.push(b);
       this.pointBlank(b);
     }
@@ -1178,7 +1193,7 @@ export class Game {
           if (z.hp <= 0 || (z.sawCd ?? 0) > 0) continue;
           if (screenDist(blade.gx, blade.gy, z.gx, z.gy) > z.hitR + 10 * U) continue;
           z.sawCd = 0.35;
-          this.damage(z, pv('orbit', 'damage') * (1 + this.bulletDamage));
+          this.damage(z, pv('orbit', 'damage') * (1 + this.bulletDamage), 'blades');
         }
       }
     }
@@ -1189,7 +1204,7 @@ export class Game {
         const tempest = this.rank('tempest') > 0;
         this.stormCd = tempest ? pv('tempest', 'every') : pv('storm', 'every');
         const n = Math.max(1, Math.round(tempest ? pv('tempest', 'bullets') : pv('storm', 'bullets')));
-        for (let i = 0; i < n; i++) this.bullets.push(this.makeBullet(this.player, (i / n) * Math.PI * 2));
+        for (let i = 0; i < n; i++) this.bullets.push({ ...this.makeBullet(this.player, (i / n) * Math.PI * 2), src: 'storm' });
         sfx.gunshot('shotgun', 0.8);
         this.ring(this.player, 90, '#ff9a3c', 0.3);
       }
@@ -1218,7 +1233,7 @@ export class Game {
       t.aim = this.angleTo(t, z);
       if (t.cd <= 0) {
         t.cd = pv('sentry', 'fire');
-        this.bullets.push(this.makeBullet(t, t.aim, 'shot', this.bulletLife, 14 * U));
+        this.bullets.push({ ...this.makeBullet(t, t.aim, 'shot', this.bulletLife, 14 * U), src: 'sentry' });
         sfx.gunshot('rifle', 0.35 * this.near(t));
       }
     }
@@ -1236,7 +1251,7 @@ export class Game {
           if (z.hp <= 0 || screenDist(z.gx, z.gy, this.player.gx, this.player.gy) > reach * U) continue;
           z.slow = zero ? pv('zero', 'time') : pv('nova', 'time');
           z.slowAmt = Math.max(z.slowAmt ?? 0, zero ? pv('zero', 'slow') : pv('nova', 'slow'));
-          if (hit) this.damage(z, hit);
+          if (hit) this.damage(z, hit, 'nova');
         }
       }
     }
@@ -1251,13 +1266,13 @@ export class Game {
     const base = this.bulletDamage * this.gs.damage;
     const hit: Zombie[] = [z];
     const pts: Actor[] = [{ gx: z.gx, gy: z.gy }];
-    this.damage(z, base * e.damage);
+    this.damage(z, base * e.damage, 'lightning');
     for (let i = 0; i < Math.round(e.arcs); i++) {
       const next = this.nearest(z, e.arcRange * U, hit);
       if (!next) break;
       hit.push(next);
       pts.push({ gx: next.gx, gy: next.gy });
-      this.damage(next, base * e.arcDamage);
+      this.damage(next, base * e.arcDamage, 'lightning');
       z = next;
     }
     this.bolts.push({ pts, t0: this.clock() });
@@ -1304,7 +1319,7 @@ export class Game {
   private bulletHit(b: Bullet, z: Zombie): void {
     b.hits.push(z);
     const wasSlow = (z.slow ?? 0) > 0;
-    this.damage(z, b.damage);
+    this.damage(z, b.damage, b.src ?? 'gun');
     if (b.crit) this.fx.push({ name: 'hit_flash', gx: z.gx, gy: z.gy, t0: this.clock(), life: 8 / 20 });
     if (b.kind === 'shot') this.featHit(b, z);
     if (b.kind === 'shot') {
@@ -1324,6 +1339,7 @@ export class Game {
         for (let i = 0; i < n; i++) {
           const shard = this.makeBullet(z, (i / n) * Math.PI * 2 + Math.random() * 0.5, 'shard', 0.28, CHEST_LIFT * z.scale * U);
           shard.hits.push(z);
+          shard.src = 'shards';
           this.bullets.push(shard);
         }
         this.ring(z, 50, '#9fd8ff', 0.3);
@@ -1332,7 +1348,7 @@ export class Game {
     const below = this.rank('doom') ? Math.max(pv('exec', 'below'), pv('doom', 'below')) : pv('exec', 'below');
     if (this.rank('exec') && z.kind !== 'boss' && z.hp > 0 && z.hp < z.maxHp * below) {
       z.executed = true;
-      this.damage(z, z.hp + 1);
+      this.damage(z, z.hp + 1, 'execute');
     }
 
     if (b.pierce > 0) {
@@ -1373,7 +1389,7 @@ export class Game {
     if (hasFeat('chain') && Math.random() < FEAT_VALUES.chain.chance) {
       const next = this.nearest(z, FEAT_VALUES.chain.reach * U, [z, ...b.hits]);
       if (next) {
-        this.damage(next, b.damage * FEAT_VALUES.chain.share);
+        this.damage(next, b.damage * FEAT_VALUES.chain.share, 'chain');
         this.ring(next, 22, '#ffe066', 0.2);
       }
     }
@@ -1383,14 +1399,16 @@ export class Game {
     this.ring(center, r, '#f0563f', 0.3);
     for (const o of this.zombies) {
       if (o === center || o.hp <= 0) continue;
-      if (screenDist(o.gx, o.gy, center.gx, center.gy) < r * U + o.hitR * 0.5) this.damage(o, dmg);
+      if (screenDist(o.gx, o.gy, center.gx, center.gy) < r * U + o.hitR * 0.5) this.damage(o, dmg, 'explosion');
     }
   }
 
-  private damage(z: Zombie, amount: number): void {
+  private damage(z: Zombie, amount: number, src = 'gun'): void {
     if (z.hp <= 0) return;
     if (this.dev.oneShot) amount = Math.max(amount, z.hp);
-    this.damageDealt += Math.min(amount, z.hp);
+    const dealt = Math.min(amount, z.hp);
+    this.damageDealt += dealt;
+    this.meter.damage(this.time, src, dealt);
     z.hp -= amount;
     z.hit = 0.08;
     if (z.hp <= 0) this.kill(z);
@@ -1549,7 +1567,7 @@ export class Game {
       this.checkDeath();
     }
     for (const z of this.zombies) {
-      if (inHazard(this.index, z.gx, z.gy)) this.damage(z, 10 * dt);
+      if (inHazard(this.index, z.gx, z.gy)) this.damage(z, 10 * dt, 'hazard');
     }
     this.zombies = this.zombies.filter((z) => z.hp > 0);
   }
@@ -1627,6 +1645,7 @@ export class Game {
     this.cleared = false;
     this.endless = false;
     this.damageDealt = 0;
+    this.meter = new RunMeter();
     this.peakZombies = 0;
     this.xpGained = 0;
     this.spawnCd = 0.6;
@@ -1640,11 +1659,41 @@ export class Game {
     if (hasFeat('tough')) this.hp = this.maxHp = START_HEARTS + FEAT_VALUES.tough.hearts;
   }
 
+  /** A gun's stats with the armory's upgrades and the survivor's attack, before perks. */
+  private baseStats(id: GunId): GunStats {
+    const s = gunStats(id, gearOf(armory, id));
+    s.damage *= attackMul(survivor.level);
+    return s;
+  }
+
+  /**
+   * Dev: change guns mid-run. What perks and boss bonuses added on top of the old gun (fire
+   * rate, range, extra pellets, crit, pierce) carries over to the new one. The armory's
+   * equipped gun is left alone, so a restart goes back to it.
+   */
+  swapGun(id: GunId): void {
+    if (id === this.gun) return;
+    const old = this.baseStats(this.gun);
+    const next = this.baseStats(id);
+    const rate = this.fireInterval / old.interval;
+    const reach = this.range / (BASE_RANGE * old.range);
+    const extra = this.shots - old.pellets;
+    next.crit += this.gs.crit - old.crit;
+    next.pierce += this.gs.pierce - old.pierce;
+    this.gun = id;
+    this.gs = next;
+    this.fireInterval = next.interval * rate;
+    this.range = BASE_RANGE * next.range * reach;
+    this.shots = Math.max(1, next.pellets + extra);
+    this.ammo = this.clipSize;
+    this.reloadT = 0;
+    this.fireCd = 0;
+  }
+
   /** Take the armory's equipped gun, with its upgrades, as the base for this run. */
   equip(): void {
     this.gun = armory.equipped;
-    this.gs = gunStats(this.gun, gearOf(armory, this.gun));
-    this.gs.damage *= attackMul(survivor.level);
+    this.gs = this.baseStats(this.gun);
     this.fireInterval = this.gs.interval;
     this.bulletDamage = 1;
     this.shots = this.gs.pellets;
@@ -1860,4 +1909,64 @@ export async function preloadUsed(map: TownMap): Promise<void> {
   for (const def of Object.values(catalog.fx)) urls.add(packUrl(def.file));
   for (const file of Object.values(catalog.player?.sheets ?? {})) urls.add(charUrl(file));
   await Promise.all([...urls].map((u) => loadImage(u)));
+}
+
+/** Seconds the "lately" rates look back over. */
+const METER_WINDOW = 5;
+
+/**
+ * Dev stats for a run: damage by source, hearts healed and lost, shots and crits, as run
+ * totals and over the last few seconds (one-second buckets, keyed by run time).
+ */
+export class RunMeter {
+  dmgBy: Record<string, number> = {};
+  healed = 0;
+  lost = 0;
+  shots = 0;
+  crits = 0;
+  private recent: { sec: number; dmg: number; heal: number }[] = [];
+
+  private bucket(t: number): { sec: number; dmg: number; heal: number } {
+    const sec = Math.floor(t);
+    let b = this.recent[this.recent.length - 1];
+    if (!b || b.sec !== sec) {
+      b = { sec, dmg: 0, heal: 0 };
+      this.recent.push(b);
+      while (this.recent.length && this.recent[0]!.sec <= sec - METER_WINDOW - 1) this.recent.shift();
+    }
+    return b;
+  }
+
+  damage(t: number, src: string, amount: number): void {
+    this.dmgBy[src] = (this.dmgBy[src] ?? 0) + amount;
+    if (src !== 'cheat') this.bucket(t).dmg += amount;
+  }
+
+  heal(t: number, hearts: number): void {
+    this.healed += hearts;
+    this.bucket(t).heal += hearts;
+  }
+
+  hurt(_t: number, hearts: number): void {
+    this.lost += hearts;
+  }
+
+  shot(crit: boolean): void {
+    this.shots += 1;
+    if (crit) this.crits += 1;
+  }
+
+  /** Damage and healing per second over the last few seconds of run time `t`. */
+  lately(t: number): { dps: number; hps: number } {
+    const from = t - METER_WINDOW;
+    let dmg = 0;
+    let heal = 0;
+    for (const b of this.recent) {
+      if (b.sec + 1 <= from) continue;
+      dmg += b.dmg;
+      heal += b.heal;
+    }
+    const span = Math.max(1, Math.min(METER_WINDOW, t));
+    return { dps: dmg / span, hps: heal / span };
+  }
 }

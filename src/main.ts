@@ -1,4 +1,4 @@
-import { armory, gunDef } from './armory';
+import { armory } from './armory';
 import { mountArmory } from './armoryPanel';
 import { openProgressMap, type MapTab } from './progressMap';
 import { hasFeat, survivor } from './survivor';
@@ -8,7 +8,7 @@ import { loadDefs } from './defs';
 import { mountGameEditor } from './gameEditor';
 import { EDITOR_FIELDS, editorDraw, editorToggle, mountEditor } from './editor';
 import { Game, input, preloadUsed, saveDev, STAGE_LEN, STAGES } from './game';
-import { worldToScreen, type View } from './iso';
+import { type View } from './iso';
 import { MAP_KINDS, isMapKind } from './generate';
 import { TILESETS } from './catalog';
 import { createLevel, deleteLevel, fetchLevel, fetchLevels, levelIdFromName, levelTitle, renameLevel, reorderLevels, type LevelInfo } from './levels';
@@ -27,6 +27,7 @@ import { MILESTONES, noteSurvived } from './progress';
 import { fmt } from './armoryPanel';
 import { xpCost, MAX_LEVEL } from './survivor';
 import { mountTouchControls } from './touch';
+import { fillDevPicks, markGun, renderStats, statSections, statText, WIDE_QUERY } from './devPanel';
 import '@fontsource/creepster/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
@@ -91,7 +92,7 @@ dev.innerHTML = `
   <h4>Developer</h4>
   <label class="dev-row"><input type="checkbox" name="god" /> God mode</label>
   <label class="dev-row"><input type="checkbox" name="oneShot" /> One-shot kills</label>
-  <label class="dev-row"><input type="checkbox" name="stats" /> Show stats</label>
+  <label class="dev-row dev-stats-row"><input type="checkbox" name="stats" /> Show stats</label>
   <label class="dev-row">XP gain
     <select name="xpMul">
       <option value="1">×1</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option>
@@ -104,7 +105,37 @@ dev.innerHTML = `
     <button type="button" data-act="boon">Boss bonus</button>
     <button type="button" data-act="kill">Kill all</button>
     <button type="button" data-act="heal">Full heal</button>
+  </div>
+  <h5>Hot-swap weapon</h5>
+  <div class="dev-guns"></div>
+  <h5>Give perk</h5>
+  <div class="dev-perk">
+    <select name="perk" aria-label="Perk"></select>
+    <button type="button" data-act="perk">+1 rank</button>
   </div>`;
+// Desktop: the frame stays phone-shaped and the space either side holds dev tools and stats.
+const stageEl = document.querySelector('#stage') as HTMLElement;
+const sideL = document.createElement('aside');
+sideL.className = 'dev-side left';
+sideL.innerHTML = '<p class="ds-idle">Start a run for the dev tools.</p>';
+const sideR = document.createElement('aside');
+sideR.className = 'dev-side right';
+sideR.innerHTML = '<h4>Live stats</h4><p class="ds-idle">Start a run to see stats.</p><div class="ds-stats"></div>';
+const sideStats = sideR.querySelector('.ds-stats') as HTMLElement;
+stageEl.prepend(sideL);
+stageEl.append(sideR);
+stageEl.classList.toggle('dev-wide', DEV_TOOLS);
+const wideMq = window.matchMedia(WIDE_QUERY);
+const devWide = () => DEV_TOOLS && wideMq.matches;
+/** The dev panel lives in the left sidebar on a wide window, and over the game otherwise. */
+function placeDev(): void {
+  if (devWide()) sideL.append(dev);
+  else if (dev.parentElement !== phone) phone.append(dev);
+}
+wideMq.addEventListener('change', () => {
+  placeDev();
+  resize(view());
+});
 const banner = document.createElement('div');
 banner.id = 'banner';
 const modal = document.createElement('div');
@@ -197,6 +228,7 @@ hud.hidden = true;
 (hud.querySelector('.hud-btns') as HTMLElement).append(devBtn, pauseBtn, soundBtn, levelsBtn);
 (hud.querySelector('.hud-top') as HTMLElement).append(stats);
 phone.append(hud, stageBanner, bossBar, banner, modal, dev, picker, loading);
+placeDev();
 const touch = mountTouchControls(phone, canvas);
 const showMap = (tab: MapTab) => openProgressMap(phone, tab, undefined, () => {
   armoryPanel.render();
@@ -310,10 +342,17 @@ dev.addEventListener('change', (ev) => {
     game.dev[el.name] = el.checked;
   } else if (el instanceof HTMLSelectElement && el.name === 'xpMul') {
     game.dev.xpMul = Number(el.value) || 1;
-  }
+  } else return;
   saveDev(game.dev);
 });
 dev.addEventListener('click', (ev) => {
+  const gunBtn = ev.target instanceof Element ? ev.target.closest<HTMLButtonElement>('[data-gun]') : null;
+  if (gunBtn && game) {
+    game.swapGun(gunBtn.dataset.gun!);
+    markGun(dev, game);
+    gunBtn.blur();
+    return;
+  }
   const btn = ev.target instanceof Element ? ev.target.closest<HTMLButtonElement>('[data-act]') : null;
   if (!btn || !game) return;
   const act = btn.dataset.act;
@@ -323,6 +362,7 @@ dev.addEventListener('click', (ev) => {
   else if (act === 'boon') game.giveBoon();
   else if (act === 'kill') game.killAll();
   else if (act === 'heal') game.hp = game.maxHp;
+  else if (act === 'perk') game.grantPerk((dev.querySelector('select[name=perk]') as HTMLSelectElement).value);
   btn.blur();
 });
 
@@ -330,8 +370,9 @@ function syncDev(game: Game): void {
   dev.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((el) => {
     el.checked = game.dev[el.name as 'god' | 'oneShot' | 'stats'];
   });
-  const sel = dev.querySelector('select') as HTMLSelectElement;
+  const sel = dev.querySelector('select[name=xpMul]') as HTMLSelectElement;
   sel.value = String(game.dev.xpMul);
+  fillDevPicks(dev, game);
 }
 
 const fmtTime = (secs: number): string => {
@@ -401,43 +442,14 @@ function syncStage(game: Game, view: View, dt: number): void {
   }
 
   fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
-  stats.hidden = !game.dev.stats || game.editing || game.picking;
-  if (stats.hidden || performance.now() - statsAt < 200) return;
+  const wide = devWide();
+  stats.hidden = wide || !game.dev.stats || game.editing || game.picking;
+  if ((!wide && stats.hidden) || performance.now() - statsAt < 200) return;
   statsAt = performance.now();
-  let onScreen = 0;
-  for (const z of game.zombies) {
-    const p = worldToScreen(z.gx, z.gy, game.cam, view);
-    if (p.x > -40 && p.x < view.w + 40 && p.y > -60 && p.y < view.h + 40) onScreen++;
-  }
-  const mins = Math.max(game.time, 1) / 60;
-  const smins = Math.max(game.stageT, 1) / 60;
-  const kinds: Record<string, number> = {};
-  for (const z of game.zombies) kinds[z.kind] = (kinds[z.kind] ?? 0) + 1;
-  const lines: [string, string][] = [
-    ['stage', `${game.stage + 1} ${st.type}${game.endless ? ' (endless)' : ''}`],
-    ['stage time', `${fmtTime(game.stageT)} / ${fmtTime(STAGE_LEN)}`],
-    ['run time', fmtTime(game.time)],
-    ['zombies', `${game.zombies.length} alive · ${onScreen} on screen`],
-    ['mix', Object.entries(kinds).map(([k, n]) => `${n}${k[0]}`).join(' ') || '-'],
-  ];
-  if (st.type === 'horde') lines.push(['wave left', String(game.waveLeft)]);
-  for (const z of big.slice(0, 3)) lines.push([`${z.kind} hp`, `${Math.ceil(z.hp)} / ${Math.ceil(z.maxHp)}`]);
-  lines.push(
-    ['kills', `${game.kills} · stage ${game.stageKills}`],
-    ['kills/min', `${(game.kills / mins).toFixed(1)} · stage ${(game.stageKills / smins).toFixed(1)}`],
-    ['peak horde', String(game.peakZombies)],
-    ['damage', `${Math.round(game.damageDealt)} · ${(game.damageDealt / Math.max(game.time, 1)).toFixed(1)}/s`],
-    ['xp', `${Math.round(game.xpGained)} total · ${((game.xpGained / mins)).toFixed(0)}/min`],
-    ['player', `lv ${game.level} · ${game.hp}/${game.maxHp} hearts`],
-    ['gun', `${gunDef(game.gun).name} · ${(game.gs.damage * game.bulletDamage).toFixed(2)}×${game.shots} every ${game.fireInterval.toFixed(2)}s`],
-    ['cash', `+${game.cashEarned} run · ${armory.cash} bank`],
-    ['bullets', String(game.bullets.length)],
-    ['gems', String(game.gems.length)],
-    ['fps', fps.toFixed(0)],
-  );
-  const flags = [game.dev.god && 'GOD', game.dev.oneShot && 'ONE-SHOT', game.dev.xpMul > 1 && `XP×${game.dev.xpMul}`].filter(Boolean);
-  if (flags.length) lines.push(['cheats', flags.join(' ')]);
-  stats.textContent = lines.map(([k, v]) => `${k.padEnd(10)} ${v}`).join('\n');
+  const sections = statSections(game, view, fps);
+  markGun(dev, game);
+  if (wide) renderStats(sideStats, sections);
+  else stats.textContent = statText(sections);
 }
 
 let shownOffer = -1;
@@ -972,6 +984,8 @@ async function boot(): Promise<void> {
     // One layout read a frame: the HUD writes below would make every later read lay out again.
     const current = view();
     resize(current);
+    stageEl.classList.toggle('live', !!game && !game.picking);
+    stageEl.classList.toggle('editing', !!game && !game.picking && game.editing);
     if (!game || game.picking) setMusic('menu');
     else if (game.over || game.cleared) setMusic('menu');
     else setMusic(game.stageInfo.type === 'boss' || game.stageInfo.type === 'onslaught' || game.endless ? 'intense' : 'game');
