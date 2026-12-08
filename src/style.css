@@ -3256,16 +3256,16 @@ input:focus-visible {
 .pe-boon-preview { max-width: 26em; }
 .boon-ok:disabled { filter: grayscale(0.8) brightness(0.6); cursor: default; }
 
-/* Painted perk and boss-bonus art: drawn upright and a size larger than the gem it sits in,
-   so it breaks out of the diamond; the line icon stays underneath as the fallback. */
+/* Painted perk and boss-bonus art: drawn upright over the rotated gem, sized to the diamond's
+   tip-to-tip box (side x 1.414; the art is padded to fit inside it); the line icon stays underneath as the fallback. */
 .gem.has-art, .boon-gem.has-art { position: relative; }
 .gem.has-art > .ico, .boon-gem.has-art > .ico { visibility: hidden; }
 .gem > .art, .boon-gem > .art {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 135%;
-  height: 135%;
+  width: 141.4%;
+  height: 141.4%;
   transform: translate(-50%, -50%) rotate(-45deg);
   object-fit: contain;
   pointer-events: none;
