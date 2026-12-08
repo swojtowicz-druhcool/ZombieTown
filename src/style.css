@@ -924,6 +924,8 @@ input:focus-visible {
   border: 1px solid rgba(255, 204, 46, 0.35);
   box-shadow: 0 0.6em 2em rgba(0, 0, 0, 0.5);
   font-size: 0.9em;
+  max-height: calc(100% - 4em);
+  overflow-y: auto;
 }
 #dev h4 {
   margin: 0 0 0.4em;
@@ -3276,3 +3278,118 @@ input:focus-visible {
   border-color: color-mix(in srgb, var(--c, #6d8f5e) 80%, #fff);
 }
 .boon-gem.has-art { background: radial-gradient(circle at 50% 40%, #6b2216, #1a0b08 75%); }
+
+/* ---------- Dev: hot-swap and perk picks (dev panel), desktop sidebars ---------- */
+
+#dev h5 {
+  margin: 0.8em 0 0.35em;
+  font-size: 0.72em;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--hazard);
+  opacity: 0.85;
+}
+.dev-guns { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5em, 1fr)); gap: 0.35em; }
+.dev-guns button,
+.dev-perk button {
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(255, 204, 46, 0.08);
+  border: 1px solid rgba(255, 204, 46, 0.3);
+  border-radius: 0.4em;
+  padding: 0.3em 0.2em;
+  cursor: pointer;
+}
+.dev-guns button:hover, .dev-perk button:hover { background: rgba(255, 204, 46, 0.2); }
+.dev-guns button.on { background: var(--hazard); border-color: var(--hazard); color: #1a1400; }
+.dev-perk { display: flex; gap: 0.35em; }
+.dev-perk select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.85em;
+  color: var(--text);
+  background: #1a1c14;
+  border: 1px solid var(--line-2);
+  border-radius: 0.35em;
+  padding: 0.2em 0.3em;
+}
+.dev-perk button { padding: 0.3em 0.6em; white-space: nowrap; }
+
+.dev-side { display: none; }
+
+@media (min-width: 900px) and (orientation: landscape) {
+  #stage.dev-wide #phone { flex: none; }
+  #stage.dev-wide #dev-btn { display: none; }
+  #stage.dev-wide .dev-side {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8em;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    padding: 1.2em;
+    overflow-y: auto;
+    font-size: clamp(12px, 1.55vh, 16px);
+    scrollbar-width: thin;
+    scrollbar-color: #2c3826 transparent;
+  }
+  #stage.dev-wide.editing .dev-side { display: none; }
+  #stage.dev-wide .dev-side.left { align-items: flex-end; }
+
+  .dev-side h4 {
+    margin: 0;
+    font-size: 0.8em;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--hazard);
+  }
+  .ds-idle { margin: 0; color: var(--muted); }
+  #stage.live .ds-idle { display: none; }
+  #stage:not(.live) .ds-stats { display: none; }
+
+  /* The dev panel, moved out of the frame: always open while a run is on. */
+  .dev-side #dev,
+  .dev-side #dev[hidden] {
+    display: block;
+    position: static;
+    width: min(100%, 20em);
+    font-size: 1em;
+  }
+  #stage:not(.live) .dev-side #dev { display: none; }
+  .dev-side .dev-stats-row { display: none; }
+
+  .ds-stats { display: flex; flex-direction: column; gap: 0.8em; max-width: 26em; }
+  .ds-sec {
+    padding: 0.6em 0.8em 0.7em;
+    border-radius: 0.7em;
+    background: rgba(10, 12, 8, 0.85);
+    border: 1px solid var(--line-2);
+  }
+  .ds-sec h5 {
+    margin: 0 0 0.35em;
+    font-size: 0.72em;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--toxic);
+  }
+  .ds-row {
+    display: grid;
+    grid-template-columns: minmax(7em, auto) 1fr;
+    gap: 0 0.8em;
+    padding: 0.12em 0;
+    font-size: 0.92em;
+    line-height: 1.25;
+  }
+  .ds-row span { color: var(--muted); }
+  .ds-row b { font: 0.92em/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #d9f5bd; text-align: right; overflow-wrap: anywhere; }
+  .ds-row i {
+    grid-column: 1 / -1;
+    height: 0.25em;
+    margin: 0.1em 0 0.15em;
+    border-radius: 1em;
+    background: linear-gradient(90deg, var(--toxic-2) var(--w), rgba(255, 255, 255, 0.06) var(--w));
+  }
+}
