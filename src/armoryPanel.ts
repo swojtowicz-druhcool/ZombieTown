@@ -123,11 +123,14 @@ export function mountArmory(host: HTMLElement, opts: { onMap?: () => void } = {}
         if (buyGun(armory, gun.id)) render();
       });
       detail.append(buy);
-    } else if (armory.equipped !== gun.id) {
+    } else {
+      // Always shown (disabled when already equipped) so the panel doesn't shift between guns.
       const equip = document.createElement('button');
       equip.type = 'button';
       equip.className = 'btn primary';
-      equip.textContent = 'Equip';
+      const isEquipped = armory.equipped === gun.id;
+      equip.disabled = isEquipped;
+      equip.textContent = isEquipped ? 'Equipped' : 'Equip';
       equip.addEventListener('click', () => {
         if (equipGun(armory, gun.id)) render();
       });
